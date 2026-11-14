@@ -10,23 +10,17 @@
 #import "qrcode/qrcode"
 #import "kryon/session"
 #import "kryon/geometry"
-#import "kryon/text_props"
+Text :: #import "kryon/text";
 #import "kryon/text_align"
-#import "kryon/text_widget"
 #import "kryon/text_measure"
-#import "kryon/text_input_props"
-#import "kryon/text_field_widget"
-#import "kryon/button_props"
-#import "kryon/button_widget"
+TextField :: #import "kryon/text_field";
+Button :: #import "kryon/button";
 #import "kryon/control_props"
-#import "kryon/scroll_props"
-#import "kryon/scroll_widget"
+Scroll :: #import "kryon/scroll";
 #import "kryon/tree"
-#import "kryon/box_props"
-#import "kryon/box_widget"
+Box :: #import "kryon/box";
 #import "kryon/drawing_props"
-#import "kryon/svg_icon_props"
-#import "kryon/svg_icon_widget"
+SvgIcon :: #import "kryon/svg_icon";
 #import "kryon/widget_palette"
 #import "kryon/system_clipboard"
 #import "kryon/open_uri"
@@ -244,7 +238,7 @@ TopupGuestPump :: (now: float64) {
 
 // Draws the page; returns TOPUP_SIGN_IN or TOPUP_PROFILE when the Profile
 // should open.
-TopupFrame :: (session: Session, viewport: Rectangle, input: TextFieldInput, now: float64) -> s32 {
+TopupFrame :: (session: Session, viewport: Rectangle, input: TextField.Input, now: float64) -> s32 {
     copy := topup_copy
     action: s32 = TOPUP_NONE
     status := EntityHostDewStatus()
@@ -260,8 +254,8 @@ TopupFrame :: (session: Session, viewport: Rectangle, input: TextFieldInput, now
     minimum := DewAtLeast(TROCADOR_MINIMUM_ATOMIC, rate)
     filled: [512]u8
 
-    Box(session, BoxProps.{.key = cast(u64)60000, .bounds = viewport, .fill = ColorFromPacked(cast(u32)DEW_BACKGROUND)})
-    scroll := Scroll(session, ScrollProps.{.key = cast(u64)60001, .bounds = viewport,
+    Box.Draw(session, Box.Props.{.key = cast(u64)60000, .bounds = viewport, .fill = ColorFromPacked(cast(u32)DEW_BACKGROUND)})
+    scroll := Scroll.Draw(session, Scroll.Props.{.key = cast(u64)60001, .bounds = viewport,
             .content_height = cast(s32)topup_content_height, .scroll_offset = topup_scroll})
     topup_scroll = scroll.scroll_offset
     if !scroll.opened { return action }
@@ -273,13 +267,13 @@ TopupFrame :: (session: Session, viewport: Rectangle, input: TextFieldInput, now
     top := y
 
     // Title row: the drop, "Dew", and the Profile.
-    Box(session, BoxProps.{.key = cast(u64)60002, .bounds = Rectangle.{x, y, 48.0, 48.0},
+    Box.Draw(session, Box.Props.{.key = cast(u64)60002, .bounds = Rectangle.{x, y, 48.0, 48.0},
             .fill = ColorFromPacked(cast(u32)DEW_ACCENT), .radius = 24.0})
-    SvgIcon(session, SvgIconProps.{.shape = DROP_SHAPE, .color = Color.{255, 255, 255, 255},
+    SvgIcon.Draw(session, SvgIcon.Props.{.shape = DROP_SHAPE, .color = Color.{255, 255, 255, 255},
             .bounds = Rectangle.{x + 12.0, y + 11.0, 24.0, 26.0}})
-    Text(session, TextProps.{.key = cast(u64)60003, .text = "Dew", .font = 32,
+    Text.Draw(session, Text.Props.{.key = cast(u64)60003, .text = "Dew", .size = 32,
             .bounds = Rectangle.{x + 62.0, y + 4.0, column - 220.0, 40.0}})
-    if Button(session, ButtonProps.{.key = cast(u64)60004, .id = 60004,
+    if Button.Draw(session, Button.Props.{.key = cast(u64)60004, .id = 60004,
             .label = ifx status.ready then copy.profile else copy.sign_in,
             .bounds = Rectangle.{x + column - 140.0, y + 4.0, 140.0, 40.0},
             .tone = ButtonTone.ButtonToneAccent, .emphasis = ButtonEmphasis.ButtonEmphasisSoft}) != 0 {
@@ -287,7 +281,7 @@ TopupFrame :: (session: Session, viewport: Rectangle, input: TextFieldInput, now
     }
     y += 62.0
     Line(session, 60005, copy.tagline, x, *y, column, 17, 26.0)
-    if Button(session, ButtonProps.{.key = cast(u64)60006, .id = 60006, .label = copy.referrals,
+    if Button.Draw(session, Button.Props.{.key = cast(u64)60006, .id = 60006, .label = copy.referrals,
             .bounds = Rectangle.{x, y, column, 44.0}, .tone = ButtonTone.ButtonToneAccent,
             .emphasis = ButtonEmphasis.ButtonEmphasisSoft}) != 0 {
         action = TOPUP_REFERRALS
@@ -318,7 +312,7 @@ TopupFrame :: (session: Session, viewport: Rectangle, input: TextFieldInput, now
             Line(session, 60011, copy.sign_in_title, x + 18.0, *y, inner, 18, 10.0)
             Line(session, 60012, copy.sign_in_hint, x + 18.0, *y, inner, 14, 14.0)
         }
-        if Button(session, ButtonProps.{.key = cast(u64)60013, .id = 60013, .label = copy.sign_in,
+        if Button.Draw(session, Button.Props.{.key = cast(u64)60013, .id = 60013, .label = copy.sign_in,
                 .bounds = Rectangle.{x + 18.0, y, inner, 48.0}, .tone = ButtonTone.ButtonToneAccent}) != 0 {
             action = TOPUP_SIGN_IN
         }
@@ -341,7 +335,7 @@ TopupFrame :: (session: Session, viewport: Rectangle, input: TextFieldInput, now
             seconds: [24]u8
             Line(session, 60018, ifx topup_retry_at > now then Fill(copy.node_retry, FormatInteger(wait, seconds[:]), "", "", filled[:]) else copy.node_error,
                 x + 18.0, *y, inner, 14, 8.0)
-            if topup_retry_at > now && Button(session, ButtonProps.{.key = cast(u64)60008, .id = 60008, .label = copy.retry_now,
+            if topup_retry_at > now && Button.Draw(session, Button.Props.{.key = cast(u64)60008, .id = 60008, .label = copy.retry_now,
                     .bounds = Rectangle.{x + 18.0, y, 180.0, 40.0}, .tone = ButtonTone.ButtonToneAccent,
                     .emphasis = ButtonEmphasis.ButtonEmphasisSoft}) != 0 {
                 TopupRetry()
@@ -362,7 +356,7 @@ TopupFrame :: (session: Session, viewport: Rectangle, input: TextFieldInput, now
     chip := (inner - gap * 3.0) / 4.0
     for index: 0..3 {
         label: [24]u8
-        if Button(session, ButtonProps.{.key = cast(u64)(60022 + index), .id = 60022 + cast(s32)index,
+        if Button.Draw(session, Button.Props.{.key = cast(u64)(60022 + index), .id = 60022 + cast(s32)index,
                 .label = FormatInteger(DEW_PRESETS[index], label[:]),
                 .bounds = Rectangle.{x + 18.0 + cast(float32)index * (chip + gap), y, chip, 46.0},
                 .selected = topup_preset == cast(s32)index, .tone = ButtonTone.ButtonToneAccent,
@@ -394,7 +388,7 @@ TopupFrame :: (session: Session, viewport: Rectangle, input: TextFieldInput, now
         if side > 0.0 { y += side + 14.0 }
         Line(session, 60035, address, x + 18.0, *y, inner, 15, 12.0)
         copied := now < topup_copied_until
-        if Button(session, ButtonProps.{.key = cast(u64)60036, .id = 60036, .label = ifx copied then copy.copied else copy.copy_address,
+        if Button.Draw(session, Button.Props.{.key = cast(u64)60036, .id = 60036, .label = ifx copied then copy.copied else copy.copy_address,
                 .bounds = Rectangle.{x + 18.0, y, inner, 46.0}, .tone = ButtonTone.ButtonToneAccent,
                 .emphasis = ButtonEmphasis.ButtonEmphasisSoft}) != 0 {
             if SystemClipboardSet(address) { topup_copied_until = now + 2000.0 }
@@ -424,7 +418,7 @@ TopupFrame :: (session: Session, viewport: Rectangle, input: TextFieldInput, now
     digits: [24]u8
     pay: [128]u8
     pay_label := ifx dew > 0 then Fill(copy.pay_other, FormatInteger(dew, digits[:]), "", "", pay[:]) else copy.other_coin
-    if Button(session, ButtonProps.{.key = cast(u64)60043, .id = 60043, .label = pay_label,
+    if Button.Draw(session, Button.Props.{.key = cast(u64)60043, .id = 60043, .label = pay_label,
             .bounds = Rectangle.{x + 18.0, y, inner, 48.0}, .tone = ButtonTone.ButtonToneAccent,
             .disabled = link == ""}) != 0 && link != "" {
         unused OpenUri(link)
@@ -462,7 +456,7 @@ TopupFrame :: (session: Session, viewport: Rectangle, input: TextFieldInput, now
     }
 
     Line(session, 60050, copy.footer, x, *y, column, 15, 10.0)
-    if Button(session, ButtonProps.{.key = cast(u64)60051, .id = 60051, .label = "waozi.xyz",
+    if Button.Draw(session, Button.Props.{.key = cast(u64)60051, .id = 60051, .label = "waozi.xyz",
             .bounds = Rectangle.{x, y, 140.0, 40.0}, .tone = ButtonTone.ButtonToneAccent,
             .emphasis = ButtonEmphasis.ButtonEmphasisGhost}) != 0 {
         unused OpenUri("https://waozi.xyz/")
@@ -473,31 +467,31 @@ TopupFrame :: (session: Session, viewport: Rectangle, input: TextFieldInput, now
 }
 
 Card :: (session: Session, key: u64, x: float32, y: float32, width: float32, height: float32) {
-    Box(session, BoxProps.{.key = key, .bounds = Rectangle.{x, y, width, height},
+    Box.Draw(session, Box.Props.{.key = key, .bounds = Rectangle.{x, y, width, height},
             .fill = ColorFromPacked(cast(u32)DEW_CARD), .radius = 16.0})
 }
 
 // Wrapped text that moves y below itself and the gap after it.
 Line :: (session: Session, key: u64, text: string, x: float32, y: *float32, width: float32, font: s32, gap: float32) {
     if text == "" { return }
-    props := TextProps.{.key = key, .text = text, .font = font, .wrap = TextWrap.TextWrapAuto,
+    props := Text.Props.{.key = key, .text = text, .size = font, .wrap = Text.Wrap.TextWrapAuto,
         .bounds = Rectangle.{x, y.*, width, 0.0}}
     height := cast(float32)TextHeight(session, props)
     props.bounds.height = height
-    Text(session, props)
+    Text.Draw(session, props)
     y.* += height + gap
 }
 
-AmountInput :: (session: Session, bounds: Rectangle, input: TextFieldInput, copy: TopupCopy) -> bool {
+AmountInput :: (session: Session, bounds: Rectangle, input: TextField.Input, copy: TopupCopy) -> bool {
     snapshot: [16]u8
     snapshot = topup_typed
-    props := TextFieldProps.{.key = cast(u64)60026, .focus_id = 60026, .bounds = bounds,
+    props := TextField.Props.{.key = cast(u64)60026, .focus_id = 60026, .bounds = bounds,
         .label = copy.other_amount, .placeholder = copy.other_amount_hint,
         .value = TextUntilNul(snapshot[:]), .cursor = topup_field.cursor, .anchor = topup_field.anchor,
         .scroll_x = topup_field.scroll_x, .focused = topup_field.focused,
         .max_bytes = 7, .max_codepoints = 7, .numeric = true}
     if topup_field.focused { props.input = input }
-    result := TextField(session, props)
+    result := TextField.Draw(session, props)
     changed := false
     if result.edit.changed {
         edit := result.edit
@@ -534,11 +528,11 @@ DrawQr :: (session: Session, text: string, x: float32, y: float32, width: float3
     side := cell * modules
     left := cast(s32)(x + (width - cast(float32)side) * 0.5)
     top := cast(s32)y
-    Box(session, BoxProps.{.key = cast(u64)61000, .radius = 10.0,
+    Box.Draw(session, Box.Props.{.key = cast(u64)61000, .radius = 10.0,
             .bounds = Rectangle.{cast(float32)left, y, cast(float32)side, cast(float32)side}, .fill = Color.{255, 255, 255, 255}})
     for index: 0..topup_qr_count - 1 {
         rect := topup_qr_rects[index]
-        Box(session, BoxProps.{.key = cast(u64)(61001 + index),
+        Box.Draw(session, Box.Props.{.key = cast(u64)(61001 + index),
                 .bounds = Rectangle.{cast(float32)(left + (rect.column + 4) * cell), cast(float32)(top + (rect.row + 4) * cell),
                     cast(float32)(rect.width * cell), cast(float32)(rect.height * cell)}, .fill = Color.{0, 0, 0, 255}})
     }
