@@ -5,6 +5,9 @@ ENTITY = $(shell $(ZIRAN) pkg path entity $(LOCK_FLAGS))
 PORT ?= 8095
 
 .PHONY: all test web web-test serve
+# Where the site is built; the browser test builds its own copy elsewhere.
+WEB ?= build/web
+
 all: web
 
 test: build/model-test/test
@@ -22,19 +25,22 @@ build/model-test/test: src/topup_model.zi tests/topup_model_test.zi ziran.lock
 # build/web is the whole site; version.json names the source it came from.
 web:
 	$(MAKE) -C '$(ENTITY)' build/entity.zx ZIRAN='$(TOOLCHAIN)/build/bin/ziran'
-	rm -rf build/web
+	rm -rf $(WEB)
 	ZIRAN='$(TOOLCHAIN)/build/bin/ziran' python3 '$(ENTITY)/scripts/build-web.py' \
-		--profile '$(ENTITY)/build/entity.zx' --output build/web/runtime.html
-	rm -f build/web/runtime.html
-	cp site/index.html site/_headers site/_redirects site/icon.svg site/manifest.webmanifest site/og.jpg site/icon-512.png site/apple-touch-icon.png build/web/
-	cp src/web/referral.js build/web/
+		--profile '$(ENTITY)/build/entity.zx' --output $(WEB)/runtime.html
+	rm -f $(WEB)/runtime.html
+	cp site/index.html site/_headers site/_redirects site/icon.svg site/manifest.webmanifest site/og.jpg site/icon-512.png site/apple-touch-icon.png $(WEB)/
+	cp src/web/referral.js $(WEB)/
 	printf '{"version":"%s","revision":"%s"}\n' \
 		"$$(python3 -c 'import json; print(json.load(open("version.json"))["version"])')" \
-		"$$(git rev-parse HEAD)" > build/web/version.json
+		"$$(git rev-parse HEAD)" > $(WEB)/version.json
 
-# Opens the built site in a private headless browser.
+# Opens the site in a private headless browser. The test drives the page
+# through Kryon's test driver, which only a build made with KRYON_TEST_DRIVER
+# set includes, so it builds its own copy and leaves build/web as published.
 web-test:
-	python3 tests/web_site_test.py build/web
+	KRYON_TEST_DRIVER=1 $(MAKE) web WEB=build/web-test
+	python3 tests/web_site_test.py build/web-test
 
 serve:
 	python3 -m http.server $(PORT) --bind 127.0.0.1 --directory build/web

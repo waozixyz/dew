@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `make web-test` builds its own copy of the site with Kryon's test driver in `build/web-test`; the published `build/web` is built without it.
+
 - Sign-in uses the latest Entity, with passphrase-only account backups.
 
 ## [0.2.3] - 2026-10-27
