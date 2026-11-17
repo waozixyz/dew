@@ -138,7 +138,7 @@ class Browser:
                 self.events = (self.events + [result])[-30:]
 
     def route_api(self, origin):
-        """Route real product API requests to a disposable Daochi HTTP fixture.
+        """Route real product API requests to a disposable Mesh HTTP fixture.
 
         This changes only test transport. Entity still signs its normal auth
         handshake, and the local server still validates it and owns all credits.

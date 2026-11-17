@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Use Mesh naming and its canonical local referral fixture for integration tests.
+
 - The top-up page and web runtime use Kryon's current widget API (`Text`, `Button`, `Box`, `TextField`, `Scroll` and `SvgIcon` with `.Draw` and `.Props`) and take keys through `CanvasInputTake`. Dew builds with Kryon 1be70904, Entity 126dbd8 and Ziran 665fbbca.
 
 - `make web-test` builds its own copy of the site with Kryon's test driver in `build/web-test`; the published `build/web` is built without it.

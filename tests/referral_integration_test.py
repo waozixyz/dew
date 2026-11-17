@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Real generated UI + shared account hub + Daochi ML-DSA/referral HTTP routes.
+"""Real generated UI + shared account hub + Mesh ML-DSA/referral HTTP routes.
 
 Requires the backend worker's compiled, test-only referral browser fixture.
 Every account and browser profile is disposable; no production traffic occurs.
@@ -19,7 +19,7 @@ from urllib.request import Request, urlopen
 from browser import Browser, PROJECTS, ROOT
 from web_site_test import Handler, driver
 
-BACKEND = PROJECTS / 'kryonlabs/daochi'
+BACKEND = PROJECTS / 'ziranlang/mesh'
 
 
 @contextmanager
@@ -31,8 +31,8 @@ def fixture():
         log = (scratch / 'integration-server.log').open('w+')
         env = {key: value for key, value in os.environ.items() if key not in
                {'DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY', 'DBUS_SESSION_BUS_ADDRESS', 'SESSION_MANAGER'}}
-        env.update(DAOCHI_REFERRAL_FIXTURE_REPORT=str(report), YUE_DESKTOP_RECOVERY='0', TMPDIR=directory)
-        binary = Path(os.environ.get('DAOCHI_REFERRAL_FIXTURE_BIN', BACKEND / 'work/referral-fixture.test'))
+        env.update(MESH_REFERRAL_FIXTURE_REPORT=str(report), YUE_DESKTOP_RECOVERY='0', TMPDIR=directory)
+        binary = Path(os.environ.get('MESH_REFERRAL_FIXTURE_BIN', BACKEND / 'work/referral-fixture.test'))
         process = subprocess.Popen([str(binary),
                                     '-test.run', '^TestReferralBrowserFixture$', '-test.v', '-test.timeout=10m'],
                                    cwd=BACKEND, env=env, stdin=subprocess.DEVNULL, stdout=log,

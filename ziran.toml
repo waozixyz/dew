@@ -12,7 +12,7 @@ ref = "1be70904a388db11ef5fb3938cd2d37ab7dd8eb5"
 
 [dependencies.entity]
 git = "https://github.com/waozixyz/entity.git"
-ref = "126dbd8d14edca95fa41f5510192d1e1ecd1e8cc"
+ref = "3c7df0daa0cfb12fff67dfaac34aac736687a59e"
 
 [dependencies.qrcode]
 git = "https://github.com/ziranlang/qrcode.git"

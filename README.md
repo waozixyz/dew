@@ -24,7 +24,7 @@ whose provider is the only code that touches account keys.
 `https://dew.waozi.xyz/invite/CODE` prefills an invitation in Entity's shared
 **My referrals** page. `?ref=CODE` and manual code entry work too. Landing on
 a link never binds an account: sign in, review the code and disclosure, then explicitly
-confirm. Daochi binds the account and credits the once-only 20 Dew welcome
+confirm. [Mesh](https://mesh.ziran-lang.org) binds the account and credits the once-only 20 Dew welcome
 gift together, immediately, without a purchase or minimum spend. The UI
 confirms a gift only after the server returns its receipt.
 
@@ -42,7 +42,7 @@ the displayed code to enter manually if installation or another device loses
 the link. Dismiss link removes the tab's suggestion; the shared UI lets you edit
 its saved manual code. Private account keys,
 binding policy, balances, receipts and the accepted list stay with Entity and
-the authoritative Daochi service; the web shell stores none of those.
+the authoritative Mesh service; the web shell stores none of those.
 
 `/referrals` opens the dashboard. The canonical waozi.xyz and
 account.waozi.xyz `/invite/CODE`, `/invite` and `/referrals` routes forward
@@ -56,7 +56,7 @@ a credit allocation; the server owns those decisions.
 
 The integration uses `EntityHostReferrals(code)` (prefill only), not a second
 web identity/signing implementation. Entity's `entity.referrals` service
-calls Daochi's authenticated `/api/v1/referrals/me`, `/claim` and
+calls Mesh's authenticated `/api/v1/referrals/me`, `/claim` and
 `/accepted?cursor=…&limit=50` endpoints. Account changes discard old results.
 
 ## Build
@@ -83,7 +83,7 @@ also supports an existing Bun runtime through
 `EM_NODE_JS=/absolute/path/to/bun`. Set that variable in sessions that prohibit
 Node; it selects Bun directly, without a Node shim.
 
-`python3 tests/referral_integration_test.py` additionally uses Daochi's compiled
+`python3 tests/referral_integration_test.py` additionally uses Mesh's compiled
 test-only `work/referral-fixture.test`. It starts and stops a disposable local
 server, creates real accounts through Entity, and tests explicit acceptance,
 the immediate server receipt without a purchase, accepted nonpurchasers,
