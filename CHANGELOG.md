@@ -2,9 +2,9 @@
 
 ## [Unreleased]
 
-- Use Mesh naming and its canonical local referral fixture for integration tests.
+- Run signed referral browser integration against the native Mesh server with a disposable database.
 
-- The top-up page and web runtime use Kryon's current widget API (`Text`, `Button`, `Box`, `TextField`, `Scroll` and `SvgIcon` with `.Draw` and `.Props`) and take keys through `CanvasInputTake`. Dew builds with Kryon 1be70904, Entity 126dbd8 and Ziran 665fbbca.
+- Migrate Dew’s top-up page and the Profile header to native Ziran TSX. The web build uses the TSX entry point and the locked Ziran bbaac5e4, Kryon 25815077 and Entity 846428a5 packages.
 
 - `make web-test` builds its own copy of the site with Kryon's test driver in `build/web-test`; the published `build/web` is built without it.
 

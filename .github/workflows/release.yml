@@ -56,11 +56,19 @@ jobs:
         run: |
           make test ZIRAN="$GITHUB_WORKSPACE/ziranlang/ziran/build/bin/ziran"
           make web ZIRAN="$GITHUB_WORKSPACE/ziranlang/ziran/build/bin/ziran"
+      - name: Check out the shared account browser fixture
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: waozixyz/waozi
+          ref: 006915d4658711b37482915ecfd0f3cfd0eef411
+          path: waozixyz/waozi
+          sparse-checkout: account
+          persist-credentials: false
       - name: Open the site in a private browser
         run: |
           mkdir -p build/t
           export CHROMIUM="$(command -v google-chrome || command -v chromium)"
-          TMPDIR="$PWD/build/t" make web-test
+          TMPDIR="$PWD/build/t" make web-test ZIRAN="$GITHUB_WORKSPACE/ziranlang/ziran/build/bin/ziran"
       - name: Package the site and its release notes
         env:
           VERSION: ${{ steps.version.outputs.version }}

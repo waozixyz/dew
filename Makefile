@@ -27,7 +27,8 @@ web:
 	$(MAKE) -C '$(ENTITY)' build/entity.zx ZIRAN='$(TOOLCHAIN)/build/bin/ziran'
 	rm -rf $(WEB)
 	ZIRAN='$(TOOLCHAIN)/build/bin/ziran' python3 '$(ENTITY)/scripts/build-web.py' \
-		--profile '$(ENTITY)/build/entity.zx' --output $(WEB)/runtime.html
+		--profile '$(ENTITY)/build/entity.zx' --source src/web/dew_web.tsx \
+		--entry dew_web:main --emit-main --output $(WEB)/runtime.html
 	rm -f $(WEB)/runtime.html
 	cp site/index.html site/_headers site/_redirects site/icon.svg site/manifest.webmanifest site/og.jpg site/icon-512.png site/apple-touch-icon.png $(WEB)/
 	cp src/web/referral.js $(WEB)/

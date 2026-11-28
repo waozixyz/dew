@@ -7,7 +7,7 @@ from pathlib import Path
 import threading
 from urllib.parse import urlsplit
 
-from browser import Browser, PROJECTS, ROOT
+from browser import ACCOUNT_SITE, Browser, ROOT
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -29,7 +29,7 @@ class Handler(SimpleHTTPRequestHandler):
                 name = 'hub.html'
             if name not in {'share.js', 'hub.html'}:
                 return self.send_error(404)
-            public_file = PROJECTS / 'harness/waozi/account' / name
+            public_file = ACCOUNT_SITE / name
             return self.answer(public_file.read_bytes(), 'text/javascript' if name.endswith('.js') else 'text/html')
         if path == '/referral.js' and self.landing_only:
             return self.answer((ROOT / 'src/web/referral.js').read_bytes(), 'text/javascript')
@@ -155,7 +155,7 @@ def generated(browser, origin):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('site', nargs='?', default='build/web', type=Path)
+    parser.add_argument('site', nargs='?', default=ROOT / 'build/web-test', type=Path)
     parser.add_argument('--landing-only', action='store_true')
     args = parser.parse_args()
     Handler.site = ROOT / 'site' if args.landing_only else args.site.resolve()

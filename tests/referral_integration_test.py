@@ -1,20 +1,19 @@
 #!/usr/bin/env python3
 """Real generated UI + shared account hub + Mesh ML-DSA/referral HTTP routes.
 
-Requires the backend worker's compiled, test-only referral browser fixture.
+Requires Mesh's native server build.
 Every account and browser profile is disposable; no production traffic occurs.
 """
+import argparse
 from contextlib import contextmanager
 from http.server import ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
-import signal
-import subprocess
+import sys
 import tempfile
 import threading
 import time
-from urllib.request import Request, urlopen
 
 from browser import Browser, PROJECTS, ROOT
 from web_site_test import Handler, driver
@@ -24,52 +23,30 @@ BACKEND = PROJECTS / 'ziranlang/mesh'
 
 @contextmanager
 def fixture():
-    scratch = ROOT / 'work/referral'
-    scratch.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix='fixture-', dir=scratch) as directory:
-        report = Path(directory) / 'report.json'
-        log = (scratch / 'integration-server.log').open('w+')
-        env = {key: value for key, value in os.environ.items() if key not in
-               {'DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY', 'DBUS_SESSION_BUS_ADDRESS', 'SESSION_MANAGER'}}
-        env.update(MESH_REFERRAL_FIXTURE_REPORT=str(report), YUE_DESKTOP_RECOVERY='0', TMPDIR=directory)
-        binary = Path(os.environ.get('MESH_REFERRAL_FIXTURE_BIN', BACKEND / 'work/referral-fixture.test'))
-        process = subprocess.Popen([str(binary),
-                                    '-test.run', '^TestReferralBrowserFixture$', '-test.v', '-test.timeout=10m'],
-                                   cwd=BACKEND, env=env, stdin=subprocess.DEVNULL, stdout=log,
-                                   stderr=log, start_new_session=True)
-        metadata = None
-        try:
-            Browser.wait(report.exists, 30, 'real-auth fixture startup')
-            metadata = json.loads(report.read_text())
-            assert metadata['synthetic'] and metadata['real_mldsa']
-            assert metadata['authority'] == 'https://api.waozi.xyz'
+    sys.path.insert(0, str(BACKEND / 'tests/native'))
+    from check_token_http import SEED, server
 
-            def control(path, body=None):
-                request = Request(metadata['url'] + '/fixture/' + path,
-                                  data=json.dumps(body or {}).encode(), method='POST',
-                                  headers={'X-Fixture-Key': metadata['control_key'], 'Content-Type': 'application/json'})
-                with urlopen(request, timeout=20) as response:
-                    return json.load(response)
+    binary = Path(os.environ.get('MESH_REFERRAL_SERVER', BACKEND / 'build/native-tests/server/server_native')).resolve()
+    with tempfile.TemporaryDirectory(prefix='dew-referral-') as directory:
+        with server(str(binary), Path(directory) / 'referrals.sqlite', MESH_BASE_URL='https://api.waozi.xyz',
+                    MESH_TOKEN_ISSUER_PRIVATE_KEY_HEX=SEED) as (connection, database):
+            yield f'http://127.0.0.1:{connection.port}', database
 
-            yield metadata['url'], control
-        finally:
-            if metadata:
-                try:
-                    control('stop')
-                except OSError:
-                    pass
-            try:
-                process.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                os.killpg(process.pid, signal.SIGTERM)
-                try:
-                    process.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    os.killpg(process.pid, signal.SIGKILL)
-                    process.wait(timeout=5)
-            log.close()
-            if process.returncode:
-                raise RuntimeError(f'Referral fixture exited with {process.returncode}; see {log.name}')
+
+def seed_accepted(database, inviter, count):
+    code, = database.execute("SELECT code FROM referral_codes WHERE account_id=? AND revoked_at=''",
+                             (inviter,)).fetchone()
+    # Only the pagination rows are synthetic. The two browser accounts sign in
+    # through Entity and the browser submits the new claim through Mesh.
+    for index in range(count):
+        account = f'{100000 + index:064x}'
+        database.execute('INSERT INTO server_users(user_id_hash,public_key,alias) VALUES(?,?,?)',
+                         (account, b'fixture', f'fixture-referral-{index:03d}'))
+        database.execute('INSERT INTO referral_claims(account_id,referrer_id,code,request_id,source_app_id,'
+                         'accepted_at,welcome_receipt_id,welcome_seq) VALUES(?,?,?,?,?,?,?,?)',
+                         (account, inviter, code, f'fixture-claim-{index:03d}', '', '2026-01-01T12:00:00Z',
+                          f'{index + 1:032x}', 0))
+    return code
 
 
 def tree(browser):
@@ -166,12 +143,11 @@ def switch_shared_account(browser, owner, key):
     Browser.wait(lambda: browser.evaluate('Module.sharedAccountOwner') == owner, 15, 'shared account selection')
 
 
-def integration(browser, control):
+def integration(browser, database):
     browser.navigate('https://dew.waozi.xyz/referrals')
     ready(browser)
     inviter, inviter_key = create_account(browser)
-    seeded = control('seed', {'account_id': inviter, 'count': 51})
-    code = seeded['code']
+    code = seed_accepted(database, inviter, 51)
     click_widget(browser, 78009)
     Browser.wait(lambda: 'fixture-referral-049' in json.dumps(tree(browser)), 30, 'accepted nonpurchasers first page')
     first_page = tree(browser)
@@ -238,18 +214,20 @@ def integration(browser, control):
 
 
 def main():
-    Handler.site = ROOT / 'build/web'
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('site', nargs='?', default=ROOT / 'build/web-test', type=Path)
+    Handler.site = parser.parse_args().site.resolve()
     Handler.landing_only = False
     Handler.shared_account = True
     server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
-        with fixture() as (api, control), Browser() as browser:
+        with fixture() as (api, database), Browser() as browser:
             local = f'http://127.0.0.1:{server.server_port}'
             browser.route_origins({'https://dew.waozi.xyz': local,
                                    'https://account.waozi.xyz': local + '/__account',
                                    'https://api.waozi.xyz': api})
-            integration(browser, control)
+            integration(browser, database)
     finally:
         server.shutdown()
         server.server_close()

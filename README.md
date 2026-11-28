@@ -65,31 +65,35 @@ Dependencies use `ziran.toml` and `ziran.lock`; local overrides belong in
 the ignored `ziran.local.toml`. The browser build needs Emscripten.
 
 ```sh
-build-queue -- make test       # model tests + offline referral landing browser tests
-build-queue -- make web        # the whole site in build/web
-build-queue -- make web-test   # generated site in Chromium on private Xvfb
+make test       # model tests + offline referral landing browser tests
+make web        # the whole site in build/web
+make web-test   # generated site in Chromium on private Xvfb
 make serve      # http://127.0.0.1:8095
 ```
 
-`src/topup.zi` draws the page with Kryon widgets, `src/topup_model.zi` holds
-the arithmetic and links, and `src/web/runtime.zi` is the browser host. The
+`src/topup_screen.tsx` and `src/web/profile_header.tsx` compose the page and
+Profile header with Kryon components. `src/topup.zi` handles requests and payment
+state, `src/topup_model.zi` holds the arithmetic and links, and `src/web/runtime.zi`
+provides the native browser host for the `src/web/dew_web.tsx` entry point. The
 site shell is in `site/`; `design/og.svg` is the source of `site/og.jpg`.
 `src/web/referral.js` owns only pending-code attribution and platform routing.
 The Python stdlib CDP harness in `tests/browser.py` needs Chromium and Xvfb,
-uses a disposable profile under ignored `work/web-test`, scrubs inherited
-display/session variables, disables desktop recovery and touches only its own
-processes. No Node is used by the browser tests. The Emscripten web builder
+serves the shared account fixture from the Projects checkout at
+`waozixyz/waozi/account`, uses a disposable profile under ignored `work/web-test`,
+scrubs inherited display/session variables, disables desktop recovery and touches
+only its own processes. No Node is used by the browser tests. The Emscripten web builder
 also supports an existing Bun runtime through
 `EM_NODE_JS=/absolute/path/to/bun`. Set that variable in sessions that prohibit
 Node; it selects Bun directly, without a Node shim.
 
-`python3 tests/referral_integration_test.py` additionally uses Mesh's compiled
-test-only `work/referral-fixture.test`. It starts and stops a disposable local
-server, creates real accounts through Entity, and tests explicit acceptance,
-the immediate server receipt without a purchase, accepted nonpurchasers,
-pagination, public-ID fallback and switching accounts through the real shared
-account hub. Its private fixture report and logs stay under ignored
-`work/referral`; browser traffic never reaches production.
+`python3 tests/referral_integration_test.py` uses the site from `make web-test`
+and starts Mesh's local native server with a disposable database. In the Mesh
+checkout, `make build-ziran-native-server` builds the default executable at
+`build/native-tests/server/server_native`. Set `MESH_REFERRAL_SERVER` to use a
+different build. The test creates real accounts through Entity and checks
+explicit acceptance, the immediate receipt without a purchase, accepted
+nonpurchasers, pagination, public-ID fallback and account switching through the
+shared hub. All browser requests go to local fixtures.
 
 ## Releases
 

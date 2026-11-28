@@ -1,19 +1,19 @@
 [package]
 name = "Dew"
-module_roots = ["src", "tests"]
+module_roots = ["src", "src/web", "tests"]
 
 [toolchain]
-git = "https://github.com/ziranlang/ziran.git"
-ref = "665fbbca60ccf1e3823741d727af9af6c6552958"
+git = "https://git.waozi.xyz/ziranlang/ziran.git"
+ref = "bbaac5e493973e616e90f1f7ac84dfeb32134194"
 
 [dependencies.kryon]
-git = "https://github.com/kryonlabs/kryon.git"
-ref = "1be70904a388db11ef5fb3938cd2d37ab7dd8eb5"
+git = "https://git.waozi.xyz/kryonlabs/kryon.git"
+ref = "258150772d7d55f07140e4d5676adeebbc258d8c"
 
 [dependencies.entity]
-git = "https://github.com/waozixyz/entity.git"
-ref = "3c7df0daa0cfb12fff67dfaac34aac736687a59e"
+git = "https://git.waozi.xyz/waozi/entity.git"
+ref = "846428a560801a959fd0fa0c23d499f56830ddb8"
 
 [dependencies.qrcode]
-git = "https://github.com/ziranlang/qrcode.git"
-ref = "master"
+git = "https://git.waozi.xyz/ziranlang/qrcode.git"
+ref = "2944b2e668e735438d8ce24e47a39be3f5c36af5"

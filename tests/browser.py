@@ -17,8 +17,9 @@ from urllib.error import HTTPError
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
-PROJECTS = next((parent for parent in ROOT.parents if (parent / 'harness/waozi/account').is_dir()),
-                ROOT.parents[2])
+ACCOUNT_PATH = Path('waozixyz/waozi/account')
+PROJECTS = next((parent for parent in ROOT.parents if (parent / ACCOUNT_PATH).is_dir()), ROOT.parents[2])
+ACCOUNT_SITE = PROJECTS / ACCOUNT_PATH
 
 
 class Browser:

@@ -1,54 +1,22 @@
 // dew.waozi.xyz: one focused page for buying Dew, the currency every Waozi
 // app shares. The account comes from Entity's shared Profile, whose provider
 // keeps the keys; this page only reads the balance, deposits and the
-// account's own Monero address from the node and draws them. A link may name
+// account's own Monero address from the node. A link may name
 // another account (?account=ID), whose public address the page then shows.
 #import "topup_model"
 #import "topup_copy"
 #import "entity/native_host"
 #import "entity/dew_model"
 #import "qrcode/qrcode"
-#import "kryon/session"
-#import "kryon/geometry"
-Text :: #import "kryon/text";
-#import "kryon/text_align"
-#import "kryon/text_measure"
 TextField :: #import "kryon/text_field";
-Button :: #import "kryon/button";
-#import "kryon/control_props"
-Scroll :: #import "kryon/scroll";
-#import "kryon/tree"
-Box :: #import "kryon/box";
-#import "kryon/drawing_props"
-SvgIcon :: #import "kryon/svg_icon";
-#import "kryon/widget_palette"
 #import "kryon/system_clipboard"
-#import "kryon/open_uri"
 #import "kryon/http_transfer"
 #import "std/net_http"
 #import "std/c_string"
 #import "std/text_buffer"
 #import "std/number_text"
 
-TOPUP_NONE :: 0
-TOPUP_SIGN_IN :: 1
-TOPUP_PROFILE :: 2
-TOPUP_REFERRALS :: 3
-
-DEW_BACKGROUND :: 0x0e1a20ff
-DEW_CARD :: 0x172a33ff
-DEW_ACCENT :: 0x2f9fc4ff
-
-// The water drop Entity draws for Dew.
-DROP_SHAPE :: "S1.7rr:M12 3C10 6 5 11 5 15C5 24 19 24 19 15C19 11 14 6 12 3ZM8 15C8 18 10 19 12 19"
-
-DewPalette :: () -> WidgetPalette {
-    return WidgetPalette.{.background = cast(u32)DEW_BACKGROUND, .base = cast(u32)0x223a45ff,
-        .text = cast(u32)0xe8f3f7ff, .selected = cast(u32)DEW_ACCENT,
-        .selected_text = cast(u32)0xffffffff, .border = cast(u32)0x3a5562ff,
-        .danger = cast(u32)0xff8a7aff, .warning = cast(u32)0xffca0cff,
-        .success = cast(u32)0x4cc38aff, .material = true}
-}
+TopupAction :: enum { None; SignIn; Profile; Referrals }
 
 AmountField :: struct { cursor: s32; anchor: s32; scroll_x: s32; focused: bool }
 
@@ -58,12 +26,7 @@ DEW_PRESETS: [4]s64 = .[100, 500, 1000, 5000];
 topup_preset: s32 = 1;
 topup_typed: [16]u8;
 topup_field: AmountField;
-topup_scroll: s32;
-topup_content_height: float32 = 1600.0;
-topup_card_heights: [5]float32 = .[180.0, 160.0, 200.0, 420.0, 260.0];
-topup_copied_until: float64;
 topup_refreshed_at: float64 = -100000.0;
-topup_address_at: float64 = -100000.0;
 topup_deposits_at: float64 = -100000.0;
 // After a request the node did not answer, the next waits longer each time
 // (10 s doubling to 5 min), so a struggling node is not flooded.
@@ -154,7 +117,7 @@ TopupPump :: (now: float64) {
         return
     }
     if !status.funded && status.funding_allowed {
-        if EntityHostDewRequest("address") { topup_address_at = now; topup_attempt_pending = true }
+        if EntityHostDewRequest("address") { topup_attempt_pending = true }
         return
     }
     if status.funded && now - topup_deposits_at > 20000.0 {
@@ -236,262 +199,76 @@ TopupGuestPump :: (now: float64) {
     topup_guest_running = HttpTransferStart(*topup_guest_transfer, request, topup_guest_answer[:], 20000)
 }
 
-// Draws the page; returns TOPUP_SIGN_IN or TOPUP_PROFILE when the Profile
-// should open.
-TopupFrame :: (session: Session, viewport: Rectangle, input: TextField.Input, now: float64) -> s32 {
-    copy := topup_copy
-    action: s32 = TOPUP_NONE
-    status := EntityHostDewStatus()
+TopupRecipient :: struct {
+    guest: bool
+    funded: bool
+    funding: DewFunding
+    rate: DewRate
+    usd_cents: s64
+}
+
+TopupRecipientFor :: (status: EntityDewStatus) -> TopupRecipient {
     // A link to the signed-in account's own address is the ordinary page.
     guest := topup_guest_state == TOPUP_GUEST_KNOWN &&
     !(status.funded && TextUntilNul(status.funding.address[:]) == TextUntilNul(topup_guest_funding.address[:]))
     funded := guest || status.funded
     funding := ifx guest then topup_guest_funding else status.funding
     rate := ifx funded then DewRate.{funding.atomic, funding.units} else topup_rates.rate
-    usd := ifx topup_rates_known then topup_rates.usd_cents else cast(s64)0
-    dew := ifx topup_preset >= 0 then DEW_PRESETS[topup_preset] else DewTyped(TextUntilNul(topup_typed[:]))
-    atomic := DewAtomic(dew, rate)
-    minimum := DewAtLeast(TROCADOR_MINIMUM_ATOMIC, rate)
-    filled: [512]u8
+    return TopupRecipient.{guest, funded, funding, rate, ifx topup_rates_known then topup_rates.usd_cents else cast(s64)0}
+}
 
-    Box.Draw(session, Box.Props.{.key = cast(u64)60000, .bounds = viewport, .fill = ColorFromPacked(cast(u32)DEW_BACKGROUND)})
-    scroll := Scroll.Draw(session, Scroll.Props.{.key = cast(u64)60001, .bounds = viewport,
-            .content_height = cast(s32)topup_content_height, .scroll_offset = topup_scroll})
-    topup_scroll = scroll.scroll_offset
-    if !scroll.opened { return action }
-    defer { unused End(session) }
-    column := scroll.content.width - 32.0
-    if column > 560.0 { column = 560.0 }
-    x := scroll.content.x + (scroll.content.width - column) * 0.5
-    y := scroll.content.y + 28.0
-    top := y
+TopupGuestName :: () -> string {
+    alias := TextUntilNul(topup_guest_alias[:])
+    if alias != "" { return alias }
+    account := TextUntilNul(topup_guest_account[:])
+    return ifx account.count > 8 then account[:8] else account
+}
 
-    // Title row: the drop, "Dew", and the Profile.
-    Box.Draw(session, Box.Props.{.key = cast(u64)60002, .bounds = Rectangle.{x, y, 48.0, 48.0},
-            .fill = ColorFromPacked(cast(u32)DEW_ACCENT), .radius = 24.0})
-    SvgIcon.Draw(session, SvgIcon.Props.{.shape = DROP_SHAPE, .color = Color.{255, 255, 255, 255},
-            .bounds = Rectangle.{x + 12.0, y + 11.0, 24.0, 26.0}})
-    Text.Draw(session, Text.Props.{.key = cast(u64)60003, .text = "Dew", .size = 32,
-            .bounds = Rectangle.{x + 62.0, y + 4.0, column - 220.0, 40.0}})
-    if Button.Draw(session, Button.Props.{.key = cast(u64)60004, .id = 60004,
-            .label = ifx status.ready then copy.profile else copy.sign_in,
-            .bounds = Rectangle.{x + column - 140.0, y + 4.0, 140.0, 40.0},
-            .tone = ButtonTone.ButtonToneAccent, .emphasis = ButtonEmphasis.ButtonEmphasisSoft}) != 0 {
-        action = ifx status.ready then TOPUP_PROFILE else TOPUP_SIGN_IN
-    }
-    y += 62.0
-    Line(session, 60005, copy.tagline, x, *y, column, 17, 26.0)
-    if Button.Draw(session, Button.Props.{.key = cast(u64)60006, .id = 60006, .label = copy.referrals,
-            .bounds = Rectangle.{x, y, column, 44.0}, .tone = ButtonTone.ButtonToneAccent,
-            .emphasis = ButtonEmphasis.ButtonEmphasisSoft}) != 0 {
-        action = TOPUP_REFERRALS
-    }
-    y += 58.0
+TopupSelectPreset :: (index: s32) {
+    topup_preset = index
+    topup_typed = .{}
+    topup_field = .{}
+}
 
-    // Whose Dew, and the balance.
-    inner := column - 36.0
-    card_y := y
-    Card(session, 60010, x, y, column, topup_card_heights[0])
-    y += 18.0
-    if guest {
-        name := TextUntilNul(topup_guest_alias[:])
-        short: [16]u8
-        if name == "" {
-            unused CopyCString(TextUntilNul(topup_guest_account[:])[:8], short[:])
-            name = TextUntilNul(short[:])
-        }
-        Line(session, 60019, Fill(copy.guest_for, name, "", "", filled[:]), x + 18.0, *y, inner, 18, 10.0)
-    }
-    if topup_guest_state == TOPUP_GUEST_INVALID {
-        Line(session, 60009, copy.account_invalid, x + 18.0, *y, inner, 15, 10.0)
-    }
-    if !status.ready {
-        if guest {
-            Line(session, 60012, copy.guest_hint, x + 18.0, *y, inner, 14, 14.0)
-        } else {
-            Line(session, 60011, copy.sign_in_title, x + 18.0, *y, inner, 18, 10.0)
-            Line(session, 60012, copy.sign_in_hint, x + 18.0, *y, inner, 14, 14.0)
-        }
-        if Button.Draw(session, Button.Props.{.key = cast(u64)60013, .id = 60013, .label = copy.sign_in,
-                .bounds = Rectangle.{x + 18.0, y, inner, 48.0}, .tone = ButtonTone.ButtonToneAccent}) != 0 {
-            action = TOPUP_SIGN_IN
-        }
-        y += 48.0
-    } else {
-        Line(session, 60014, copy.balance, x + 18.0, *y, inner, 14, 4.0)
-        amount: [64]u8
-        balance := "…"
-        if status.known && DewFormat(status.account.balance, DewUnits, amount[:], "Dew") { balance = TextUntilNul(amount[:]) }
-        Line(session, 60015, balance, x + 18.0, *y, inner, 34, 6.0)
-        if status.known {
-            worth: [160]u8
-            Line(session, 60016, WorthText(status.account.balance, rate, usd, worth[:]), x + 18.0, *y, inner, 15, 8.0)
-        }
-        who := TextUntilNul(status.alias[:])
-        if who == "" { who = TextUntilNul(status.name[:]) }
-        if who != "" { Line(session, 60017, Fill(copy.signed_in_as, who, "", "", filled[:]), x + 18.0, *y, inner, 14, 4.0) }
-        if status.error {
-            wait := cast(s64)((topup_retry_at - now) / 1000.0) + 1
-            seconds: [24]u8
-            Line(session, 60018, ifx topup_retry_at > now then Fill(copy.node_retry, FormatInteger(wait, seconds[:]), "", "", filled[:]) else copy.node_error,
-                x + 18.0, *y, inner, 14, 8.0)
-            if topup_retry_at > now && Button.Draw(session, Button.Props.{.key = cast(u64)60008, .id = 60008, .label = copy.retry_now,
-                    .bounds = Rectangle.{x + 18.0, y, 180.0, 40.0}, .tone = ButtonTone.ButtonToneAccent,
-                    .emphasis = ButtonEmphasis.ButtonEmphasisSoft}) != 0 {
-                TopupRetry()
-            }
-            if topup_retry_at > now { y += 48.0 }
-        }
-    }
-    y += 18.0
-    topup_card_heights[0] = y - card_y
-    y += 16.0
+TopupAmount :: () -> s64 {
+    return ifx topup_preset >= 0 then DEW_PRESETS[topup_preset] else DewTyped(TextUntilNul(topup_typed[:]))
+}
 
-    // How much Dew.
-    card_y = y
-    Card(session, 60020, x, y, column, topup_card_heights[2])
-    y += 18.0
-    Line(session, 60021, copy.how_much, x + 18.0, *y, inner, 21, 12.0)
-    gap: float32 = 8.0
-    chip := (inner - gap * 3.0) / 4.0
-    for index: 0..3 {
-        label: [24]u8
-        if Button.Draw(session, Button.Props.{.key = cast(u64)(60022 + index), .id = 60022 + cast(s32)index,
-                .label = FormatInteger(DEW_PRESETS[index], label[:]),
-                .bounds = Rectangle.{x + 18.0 + cast(float32)index * (chip + gap), y, chip, 46.0},
-                .selected = topup_preset == cast(s32)index, .tone = ButtonTone.ButtonToneAccent,
-                .emphasis = ifx topup_preset == cast(s32)index then ButtonEmphasis.ButtonEmphasisFilled else ButtonEmphasis.ButtonEmphasisOutline}) != 0 {
-            topup_preset = cast(s32)index
-            topup_typed = .{}
-            topup_field = .{}
-        }
-    }
-    y += 56.0
-    if AmountInput(session, Rectangle.{x + 18.0, y, inner, 46.0}, input, copy) && topup_typed[0] != cast(u8)0 { topup_preset = -1 }
-    if topup_field.focused && topup_typed[0] != cast(u8)0 { topup_preset = -1 }
-    y += 56.0
-    Line(session, 60027, AmountText(dew, atomic, usd, filled[:]), x + 18.0, *y, inner, 16, 0.0)
-    y += 18.0
-    topup_card_heights[2] = y - card_y
-    y += 16.0
+TopupWallet :: (address: string, atomic: s64) -> string {
+    return MoneroUri(address, ifx atomic > 0 then atomic else cast(s64)0, topup_wallet[:])
+}
 
-    // Monero, any amount.
-    card_y = y
-    Card(session, 60030, x, y, column, topup_card_heights[3])
-    y += 18.0
-    Line(session, 60031, copy.pay_monero, x + 18.0, *y, inner, 21, 8.0)
-    Line(session, 60032, copy.any_amount, x + 18.0, *y, inner, 15, 14.0)
-    if funded {
-        address := TextUntilNul(funding.address[:])
-        wallet := MoneroUri(address, ifx atomic > 0 then atomic else cast(s64)0, topup_wallet[:])
-        side := DrawQr(session, wallet, x + 18.0, y, inner)
-        if side > 0.0 { y += side + 14.0 }
-        Line(session, 60035, address, x + 18.0, *y, inner, 15, 12.0)
-        copied := now < topup_copied_until
-        if Button.Draw(session, Button.Props.{.key = cast(u64)60036, .id = 60036, .label = ifx copied then copy.copied else copy.copy_address,
-                .bounds = Rectangle.{x + 18.0, y, inner, 46.0}, .tone = ButtonTone.ButtonToneAccent,
-                .emphasis = ButtonEmphasis.ButtonEmphasisSoft}) != 0 {
-            if SystemClipboardSet(address) { topup_copied_until = now + 2000.0 }
-        }
-        y += 58.0
-        minutes: [24]u8
-        count: [24]u8
-        Line(session, 60037, Fill(copy.confirmations, FormatInteger(funding.confirmations, count[:]),
-            FormatInteger(funding.confirmations * 2, minutes[:]), "", filled[:]), x + 18.0, *y, inner, 14, 0.0)
-    } else if !status.ready && topup_guest_state != TOPUP_GUEST_LOADING {
-        Line(session, 60033, copy.sign_in_address, x + 18.0, *y, inner, 15, 0.0)
-    } else {
-        Line(session, 60034, ifx status.error then copy.address_retry else copy.address_loading, x + 18.0, *y, inner, 15, 0.0)
-    }
-    y += 18.0
-    topup_card_heights[3] = y - card_y
-    y += 16.0
+TopupPaymentLink :: (funded: bool, address: string, atomic: s64, dew: s64) -> string {
+    if !funded || atomic <= 0 { return "" }
+    return TrocadorUrl(address, atomic, dew, topup_copy.language, topup_link[:])
+}
 
-    // Any other coin, through Trocador.
-    card_y = y
-    Card(session, 60040, x, y, column, topup_card_heights[4])
-    y += 18.0
-    Line(session, 60041, copy.other_coin, x + 18.0, *y, inner, 21, 8.0)
-    Line(session, 60042, copy.other_coin_body, x + 18.0, *y, inner, 15, 14.0)
-    link := ""
-    if funded && atomic > 0 { link = TrocadorUrl(TextUntilNul(funding.address[:]), atomic, dew, copy.language, topup_link[:]) }
+TopupBalanceText :: (status: EntityDewStatus, output: []u8) -> string {
+    if status.known && DewFormat(status.account.balance, DewUnits, output, "Dew") { return TextUntilNul(output) }
+    return "…"
+}
+
+TopupConfirmationsText :: (confirmations: s64, output: []u8) -> string {
+    count: [24]u8
+    minutes: [24]u8
+    return Fill(topup_copy.confirmations, FormatInteger(confirmations, count[:]),
+        FormatInteger(confirmations * 2, minutes[:]), "", output)
+}
+
+TopupMinimumText :: (minimum: s64, output: []u8) -> string {
+    least: [24]u8
+    xmr: [48]u8
+    return Fill(topup_copy.minimum, FormatInteger(minimum, least[:]), XmrText(TROCADOR_MINIMUM_ATOMIC, xmr[:]), "", output)
+}
+
+TopupAmountLabel :: (template: string, amount: s64, output: []u8) -> string {
     digits: [24]u8
-    pay: [128]u8
-    pay_label := ifx dew > 0 then Fill(copy.pay_other, FormatInteger(dew, digits[:]), "", "", pay[:]) else copy.other_coin
-    if Button.Draw(session, Button.Props.{.key = cast(u64)60043, .id = 60043, .label = pay_label,
-            .bounds = Rectangle.{x + 18.0, y, inner, 48.0}, .tone = ButtonTone.ButtonToneAccent,
-            .disabled = link == ""}) != 0 && link != "" {
-        unused OpenUri(link)
-    }
-    y += 60.0
-    if !funded && !status.ready && topup_guest_state != TOPUP_GUEST_LOADING {
-        Line(session, 60044, copy.sign_in_first, x + 18.0, *y, inner, 14, 6.0)
-    } else if minimum > 0 && dew < minimum {
-        least: [24]u8
-        xmr: [48]u8
-        Line(session, 60045, Fill(copy.minimum, FormatInteger(minimum, least[:]), XmrText(TROCADOR_MINIMUM_ATOMIC, xmr[:]), "", filled[:]),
-            x + 18.0, *y, inner, 14, 6.0)
-    }
-    fee := ifx dew > 0 then Fill(copy.fee, FormatInteger(dew, digits[:]), "", "", filled[:]) else copy.opens
-    Line(session, 60046, fee, x + 18.0, *y, inner, 14, 0.0)
-    y += 18.0
-    topup_card_heights[4] = y - card_y
-    y += 24.0
-
-    // Activity: the account's Monero payments, newest first, with the day each
-    // arrived and what became of it. Nothing shows until there is one.
-    if status.ready && status.funded && !guest && topup_deposit_count > 0 {
-        card_y = y
-        Card(session, 60060, x, y, column, topup_card_heights[1])
-        y += 18.0
-        Line(session, 60061, copy.activity, x + 18.0, *y, inner, 21, 10.0)
-        for index: 0..topup_deposit_count - 1 {
-            line: [256]u8
-            Line(session, cast(u64)(60063 + index), DepositText(topup_deposits[index], funding.confirmations, line[:]),
-                x + 18.0, *y, inner, 15, 6.0)
-        }
-        y += 18.0
-        topup_card_heights[1] = y - card_y
-        y += 16.0
-    }
-
-    Line(session, 60050, copy.footer, x, *y, column, 15, 10.0)
-    if Button.Draw(session, Button.Props.{.key = cast(u64)60051, .id = 60051, .label = "waozi.xyz",
-            .bounds = Rectangle.{x, y, 140.0, 40.0}, .tone = ButtonTone.ButtonToneAccent,
-            .emphasis = ButtonEmphasis.ButtonEmphasisGhost}) != 0 {
-        unused OpenUri("https://waozi.xyz/")
-    }
-    y += 64.0
-    topup_content_height = y - top + 28.0
-    return action
+    return Fill(template, FormatInteger(amount, digits[:]), "", "", output)
 }
 
-Card :: (session: Session, key: u64, x: float32, y: float32, width: float32, height: float32) {
-    Box.Draw(session, Box.Props.{.key = key, .bounds = Rectangle.{x, y, width, height},
-            .fill = ColorFromPacked(cast(u32)DEW_CARD), .radius = 16.0})
-}
+TopupTextBuffer :: struct { bytes: [512]u8 }
 
-// Wrapped text that moves y below itself and the gap after it.
-Line :: (session: Session, key: u64, text: string, x: float32, y: *float32, width: float32, font: s32, gap: float32) {
-    if text == "" { return }
-    props := Text.Props.{.key = key, .text = text, .size = font, .wrap = Text.Wrap.TextWrapAuto,
-        .bounds = Rectangle.{x, y.*, width, 0.0}}
-    height := cast(float32)TextHeight(session, props)
-    props.bounds.height = height
-    Text.Draw(session, props)
-    y.* += height + gap
-}
-
-AmountInput :: (session: Session, bounds: Rectangle, input: TextField.Input, copy: TopupCopy) -> bool {
-    snapshot: [16]u8
-    snapshot = topup_typed
-    props := TextField.Props.{.key = cast(u64)60026, .focus_id = 60026, .bounds = bounds,
-        .label = copy.other_amount, .placeholder = copy.other_amount_hint,
-        .value = TextUntilNul(snapshot[:]), .cursor = topup_field.cursor, .anchor = topup_field.anchor,
-        .scroll_x = topup_field.scroll_x, .focused = topup_field.focused,
-        .max_bytes = 7, .max_codepoints = 7, .numeric = true}
-    if topup_field.focused { props.input = input }
-    result := TextField.Draw(session, props)
+TopupApplyAmountEdit :: (result: TextField.Result) {
     changed := false
     if result.edit.changed {
         edit := result.edit
@@ -509,34 +286,18 @@ AmountInput :: (session: Session, bounds: Rectangle, input: TextField.Input, cop
     }
     if result.clipboard_write { unused SystemClipboardSet(result.clipboard_text) }
     topup_field = AmountField.{result.cursor, result.anchor, result.scroll_x, result.focused && !result.escaped}
-    return changed
+    if (changed || topup_field.focused) && topup_typed[0] != cast(u8)0 { topup_preset = -1 }
 }
 
-// The QR code of a wallet link, in a white square at most 240 wide.
-DrawQr :: (session: Session, text: string, x: float32, y: float32, width: float32) -> float32 {
-    if text == "" { return 0.0 }
+// Returns the module count for the current wallet code, or zero on failure.
+TopupQrModules :: (text: string) -> s32 {
+    if text == "" { return 0 }
     if text != TextUntilNul(topup_qr_text[:]) {
         topup_qr_valid = CopyCString(text, topup_qr_text[:]) && QrEncodeText(text, QrEcc.QrEccMedium, *topup_qr)
         if topup_qr_valid { QrBuild() }
     }
-    if !topup_qr_valid { return 0.0 }
-    modules := topup_qr.size + 8
-    limit := cast(s32)width
-    if limit > 240 { limit = 240 }
-    cell := limit / modules
-    if cell < 1 { return 0.0 }
-    side := cell * modules
-    left := cast(s32)(x + (width - cast(float32)side) * 0.5)
-    top := cast(s32)y
-    Box.Draw(session, Box.Props.{.key = cast(u64)61000, .radius = 10.0,
-            .bounds = Rectangle.{cast(float32)left, y, cast(float32)side, cast(float32)side}, .fill = Color.{255, 255, 255, 255}})
-    for index: 0..topup_qr_count - 1 {
-        rect := topup_qr_rects[index]
-        Box.Draw(session, Box.Props.{.key = cast(u64)(61001 + index),
-                .bounds = Rectangle.{cast(float32)(left + (rect.column + 4) * cell), cast(float32)(top + (rect.row + 4) * cell),
-                    cast(float32)(rect.width * cell), cast(float32)(rect.height * cell)}, .fill = Color.{0, 0, 0, 255}})
-    }
-    return cast(float32)side
+    if !topup_qr_valid { return 0 }
+    return topup_qr.size
 }
 
 // Merges each run of dark modules with the same run in the row above, so a

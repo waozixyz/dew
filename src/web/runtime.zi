@@ -12,10 +12,6 @@ using Canvas :: #import "kryon/Canvas";
 #import "kryon/Frame"
 #import "kryon/ScrollDevice"
 #import "kryon/key_input"
-Text :: #import "kryon/text";
-Button :: #import "kryon/button";
-Box :: #import "kryon/box";
-#import "kryon/drawing_props"
 #import "kryon/widget_palette"
 #import "kryon/TestDriver"
 #import "kryon/PageRoute"
@@ -26,7 +22,8 @@ Box :: #import "kryon/box";
 #import "entity/native_host"
 #import "entity/referral_native"
 #import "topup"
-#import "topup_copy"
+#import "topup_screen"
+#import "profile_header"
 
 // The browser's preferred language, such as "de-AT".
 BrowserLanguage :: (output: []u8) -> string {
@@ -39,8 +36,7 @@ BrowserLanguage :: (output: []u8) -> string {
     return TextFromBytes(output[:length])
 }
 
-#program_export
-main :: () -> s32 {
+RunDewWeb :: () -> s32 {
     if !OpenCanvas() { return 1 }
     defer CloseCanvas()
     if !BundleStorageOpen() { return 1 }
@@ -101,26 +97,15 @@ main :: () -> s32 {
         unused WidgetPaletteUse(session, palette)
         input := TextFieldInputFor(key, modifiers, text)
         if profile {
-            // The Profile sits under the page's own title bar and Back.
-            Box.Draw(session, Box.Props.{.key = cast(u64)49003, .bounds = Rectangle.{viewport.x, viewport.y, viewport.width, 56.0},
-                    .fill = ColorFromPacked(palette.background)})
-            bounds := Rectangle.{viewport.x, viewport.y + 56.0, viewport.width, viewport.height - 56.0}
-            if !EntityHostFrame(session, bounds, key, modifiers, input, true) { return 1 }
-            Text.Draw(session, Text.Props.{.key = cast(u64)49002, .text = topup_copy.profile, .size = 20,
-                    .bounds = Rectangle.{100.0, 12.0, viewport.width - 200.0, 36.0}})
-            if Button.Draw(session, Button.Props.{.key = cast(u64)49001, .id = 49001, .label = topup_copy.back,
-                    .bounds = Rectangle.{8.0, 6.0, 92.0, 44.0}}) != 0 || key == 256 {
-                if !EntityHostBack() && EntityHostSave() {
-                    if referral_only { unused EntityHostReferrals("") } else { profile = false }
-                }
-            }
-            if EntityHostTopUpRequested() && EntityHostSave() && !referral_only { profile = false }
+            result := ProfileFrame(session, viewport, key, modifiers, input, palette.background, referral_only)
+            if !result.ok { return 1 }
+            profile = result.visible
         } else {
-            action := TopupFrame(session, viewport, input, PageNow())
-            if action != TOPUP_NONE {
+            action := TopupScreen(session, viewport, input, PageNow())
+            if action != TopupAction.None {
                 EntityHostReload()
-                if action == TOPUP_SIGN_IN { unused EntityHostAccount() }
-                if action == TOPUP_REFERRALS { unused EntityHostReferrals("") }
+                if action == TopupAction.SignIn { unused EntityHostAccount() }
+                if action == TopupAction.Referrals { unused EntityHostReferrals("") }
                 profile = true
             }
         }
