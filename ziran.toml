@@ -8,11 +8,11 @@ ref = "bbaac5e493973e616e90f1f7ac84dfeb32134194"
 
 [dependencies.kryon]
 git = "https://git.waozi.xyz/kryonlabs/kryon.git"
-ref = "258150772d7d55f07140e4d5676adeebbc258d8c"
+ref = "71a62c5a0d94960863338b25e8927eb1a78baae0"
 
 [dependencies.entity]
 git = "https://git.waozi.xyz/waozi/entity.git"
-ref = "846428a560801a959fd0fa0c23d499f56830ddb8"
+ref = "afac03a9e2903f319ed3edd347812bd0cc543287"
 
 [dependencies.qrcode]
 git = "https://git.waozi.xyz/ziranlang/qrcode.git"
