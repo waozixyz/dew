@@ -36,7 +36,7 @@ The format and intent functions in `model.ts` include `DewFormat`, `balanceText`
 
 `host.ts` defines the injected `AccountProvider`, `BalanceProvider`, `TransferProvider` and `ClaimsClient`. All account identity and network results enter through this boundary. The host keeps the profile keys, signs requests for the active account, validates its own edition rules, and delegates referral operations to Entity's referrals service and Mesh. Dew imports neither of them.
 
-The Tao entry binds `service("dew-host")` and exchanges JSON strings `{ "operation": "…", "data": … }`, answering `undefined` for async work in progress. The PWA expects `window.DewHost(operation, data)` from its embedding host before startup. The browser host can return promises for transfers and referral requests. Profile and balance reads are synchronous snapshots in both hosts.
+The Tao entry binds `service("dew-host")` and exchanges JSON strings `{ "operation": "…", "data": … }`. The PWA bundles the browser provider, which obtains the shared account from the Waozi account hub and sends requests to Mesh. Transfers and referral operations return `pending` while the browser request is in progress. Profile and balance reads are synchronous snapshots.
 
 | Operation | Data and response |
 | --- | --- |
@@ -54,7 +54,7 @@ Network and claim replies use `{state,code,body}` with a parsed JSON body. `pend
 
 ### `dew-host` provider contract
 
-The app owns its provider under `host/dew-host/`: `service.json` names the initializer and the per-target provider, and the Makefile exports `ZIRAN_SERVICE_PATH=apps/waozi/dew/host`, which the current `./ziran` compiler resolves first for this app only. The native provider (`native.c`) performs the real operating-system work: libcurl requests, OpenSSL ML-DSA-44 signing and the account documents under `$XDG_DATA_HOME/ziran/dew-host/`. Desktop URL handoffs and clipboard writes go through the weak platform seams in `platform.h` (`dew_open_url` for the `xdg-open` handoff, `dew_clipboard_copy` for the running X11 session, `dew_http_perform` for libcurl). The web provider (`web.ts`) needs a `prepare()` returning `{call, dispose}` where `call(request)` accepts the JSON `{operation,data}` string and answers the JSON reply string (or `undefined` while async work is in progress), delegating to `window.DewHost(operation, data)`. Fixture builds bind no services, so they build without the provider; the provider builds fail precisely when the descriptor is missing or invalid.
+The app owns its provider under `host/dew-host/`. `service.json` selects the native initializer or browser module, resolved through `ZIRAN_SERVICE_PATH=apps/waozi/dew/host`. The Linux provider uses libcurl, OpenSSL ML-DSA-44 signing and account documents under `$XDG_DATA_HOME/ziran/dew-host/`. `platform.h` defines the URL, clipboard and HTTP operations that each native platform supplies. The browser provider exports `prepare()`, which returns `{call, dispose}`. Its `call` accepts the JSON request and returns a JSON reply. The browser provider uses `fetch` for network requests and the pinned Noble implementation for ML-DSA-44 account signatures.
 
 ### Android provider
 

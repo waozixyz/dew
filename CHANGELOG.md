@@ -6,9 +6,9 @@
 
 - Run signed referral browser integration against the native Mesh server with a disposable database.
 
-- Migrate Dew’s top-up page and the Profile header to native Ziran TSX. The web build uses the TSX entry point and the locked Ziran bbaac5e4, Kryon 71a62c5a and Entity afac03a9 packages.
+- Build the top-up page and Profile header from the shared Tao TypeScript entry point on Linux, Android and the browser.
 
-- `make web-test` builds its own copy of the site with Kryon's test driver in `build/web-test`; the published `build/web` is built without it.
+- `make web-test` builds the browser interaction fixture and exercises the standalone PWA landing page.
 
 - Sign-in uses the latest Entity, with passphrase-only account backups.
 
