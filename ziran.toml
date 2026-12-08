@@ -1,19 +1,6 @@
-[package]
-name = "Dew"
-module_roots = ["src", "src/web", "tests"]
-
-[toolchain]
-git = "https://git.waozi.xyz/ziranlang/ziran.git"
-ref = "bbaac5e493973e616e90f1f7ac84dfeb32134194"
-
-[dependencies.kryon]
-git = "https://git.waozi.xyz/kryonlabs/kryon.git"
-ref = "71a62c5a0d94960863338b25e8927eb1a78baae0"
-
-[dependencies.entity]
-git = "https://git.waozi.xyz/waozi/entity.git"
-ref = "afac03a9e2903f319ed3edd347812bd0cc543287"
-
-[dependencies.qrcode]
-git = "https://git.waozi.xyz/ziranlang/qrcode.git"
-ref = "2944b2e668e735438d8ce24e47a39be3f5c36af5"
+[app]
+id = "dew"
+source = "app.tsx"
+api = 1
+sequence = 2
+service = "build/dew-cli"

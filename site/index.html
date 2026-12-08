@@ -17,9 +17,9 @@
   <meta property="og:image" content="https://dew.waozi.xyz/og.jpg">
   <meta name="twitter:card" content="summary_large_image">
   <style>
-    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none; background: #0e1a20; color: #e8f3f7; }
-    canvas { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
-    #loading { position: fixed; inset: 0; overflow-y: auto; display: flex; align-items: center; justify-content: center; padding: 32px 20px; box-sizing: border-box; background: radial-gradient(circle at 75% 20%, #1d4e61, #0e1a20 60%); font: 400 17px/1.55 system-ui, sans-serif; transition: opacity .3s ease; }
+    html, body { margin: 0; width: 100%; height: 100%; min-height: 100%; overscroll-behavior: none; background: #0e1a20; color: #e8f3f7; }
+    body { font: 400 17px/1.55 system-ui, sans-serif; }
+    #loading { position: fixed; inset: 0; z-index: 3; overflow-y: auto; display: flex; align-items: center; justify-content: center; padding: 32px 20px; box-sizing: border-box; background: radial-gradient(circle at 75% 20%, #1d4e61, #0e1a20 60%); transition: opacity .3s ease; }
     #loading.done { opacity: 0; pointer-events: none; }
     .intro { width: min(520px, 100%); }
     .intro header { display: flex; align-items: center; gap: 16px; }
@@ -27,8 +27,6 @@
     .intro h1 { margin: 0; font-size: 44px; line-height: 1; }
     .intro .lede { margin: 18px 0 8px; font-size: 21px; font-weight: 600; }
     .intro p { margin: 10px 0 0; color: #bcd6df; }
-    .track { width: min(520px, 100%); height: 6px; margin-top: 28px; border-radius: 3px; background: #ffffff26; overflow: hidden; }
-    .bar { width: 0; height: 100%; background: #2f9fc4; transition: width .2s ease; }
     #loading.error .track { display: none; }
     #loading .status { width: min(520px, 100%); margin: 14px 0 0; color: #ffd8a8; }
     #loading .retry { margin-top: 14px; padding: 10px 22px; border: 0; border-radius: 999px; background: #2f9fc4; color: #fff; font: 600 16px system-ui, sans-serif; cursor: pointer; }
@@ -37,18 +35,18 @@
     #referral-landing h1 { font-size: 30px; }
     #referral-code { display: block; overflow-wrap: anywhere; font-size: 24px; user-select: all; }
     #referral-landing button { margin: 8px 8px 8px 0; padding: 12px 20px; border: 1px solid #2f9fc4; border-radius: 24px; background: #223a45; color: #e8f3f7; font: inherit; cursor: pointer; }
-    #referral-landing[hidden], #loading[hidden], #canvas[hidden], #referral-landing button[hidden] { display: none; }
+    #referral-landing[hidden], #loading[hidden] { display: none; }
   </style>
 </head>
 <body>
-  <canvas id="canvas" tabindex="0"></canvas>
+  <p id="host-status" role="status" hidden></p>
   <section id="referral-landing" hidden aria-labelledby="referral-title">
     <h1 id="referral-title"></h1>
     <p id="referral-gift"></p>
-    <p id="referral-code-label"></p>
+    <p id="referral-code-label" hidden></p>
     <code id="referral-code"></code>
-    <p id="referral-manual"></p>
     <p id="referral-terms"></p>
+    <p id="referral-manual"></p>
     <button id="referral-open" type="button"></button>
     <button id="referral-forget" type="button"></button>
   </section>
@@ -58,7 +56,7 @@
       <p class="lede">One currency for every Waozi app.</p>
       <p>Dew follows your profile into Inner Breeze, Arcade, Shovey and Apfelwurm. Unlock practices and storage, dress up your worm, and earn it by playing.</p>
       <p>Top up with Monero in any amount, or from 100 Dew with Bitcoin, Ethereum, USDT and hundreds of other coins.</p>
-      <noscript><p>Dew needs JavaScript and WebAssembly to run.</p></noscript>
+      <noscript><p>Dew needs JavaScript to run.</p></noscript>
     </div>
     <div class="intro" lang="de" hidden>
       <header><img src="/icon.svg" alt=""><h1>Dew</h1></header>
@@ -72,7 +70,6 @@
       <p>Dew acompaña a tu perfil en Inner Breeze, Arcade, Shovey y Apfelwurm. Desbloquea prácticas y almacenamiento, viste a tu gusano y gánalo jugando.</p>
       <p>Recárgalo con Monero en cualquier cantidad, o desde 100 Dew con Bitcoin, Ethereum, USDT y cientos de monedas más.</p>
     </div>
-    <div class="track" aria-hidden="true"><div class="bar"></div></div>
     <p class="status" hidden></p>
     <button type="button" class="retry" hidden></button>
   </div>
@@ -80,12 +77,11 @@
   <script>
     (function () {
       var loading = document.getElementById('loading');
-      var bar = loading.querySelector('.bar');
       var status = loading.querySelector('.status');
       var retry = loading.querySelector('.retry');
       // The intro speaks the page's language, as the app will: ?lang=, then the browser's.
-      var asked = /[?&]lang=(de|es|en)\b/.exec(location.search);
-      var language = (asked ? asked[1] : (navigator.language || 'en')).slice(0, 2).toLowerCase();
+      var asked = new URLSearchParams(location.search).get('lang');
+      var language = (asked || navigator.language || 'en').slice(0, 2).toLowerCase();
       if (language !== 'de' && language !== 'es') language = 'en';
       document.documentElement.lang = language;
       loading.querySelectorAll('.intro').forEach(function (intro) { intro.hidden = intro.lang !== language; });
@@ -120,48 +116,22 @@
         }, 1000);
       }
       var slow = setTimeout(function () { if (!ended) say(words.slow); }, 25000);
-      // The page reports ready once it is about to draw.
+      // The app view replaces the intro once the checked runtime has mounted it.
       function watch() {
-        if (window.Module && Module.profileReady) {
+        if (document.querySelector('.dew')) {
           clearTimeout(slow);
           remember(0);
           loading.classList.add('done');
+          setTimeout(function () { loading.hidden = true; }, 300);
           if (window.DewReferral) DewReferral.ready();
           return;
         }
         if (!ended) requestAnimationFrame(watch);
       }
-      window.Module = {
-        referralOnly: !!(window.DewReferral && !DewReferral.fundingAllowed),
-        referralCode: window.DewReferral ? DewReferral.code : '',
-        referralRequested: !!(window.DewReferral && DewReferral.requested),
-        canvas: document.getElementById('canvas'),
-        setStatus: function (text) {
-          var match = /\((\d+(?:\.\d+)?)\/(\d+)\)/.exec(text || '');
-          if (match) bar.style.width = Math.min(100, 100 * match[1] / match[2]) + '%';
-        },
-        onAbort: failed,
-        onExit: function (code) { if (code !== 0) failed(); }
-      };
-      function start() {
-        var script = document.createElement('script');
-        script.src = '/runtime.js';
-        script.onerror = failed;
-        document.body.appendChild(script);
-        watch();
-      }
-      // One sign-in for every waozi.xyz site: account.waozi.xyz hands over
-      // the shared key before the app starts. It never holds the page up for
-      // long, and the page starts without it if the hub cannot be reached.
-      var started = false;
-      function go() { if (!started) { started = true; start(); } }
-      var shared = document.createElement('script');
-      shared.src = 'https://account.waozi.xyz/share.js';
-      shared.onload = function () { WaoziAccount.attach(Module, 2500).then(go, go); };
-      shared.onerror = go;
-      setTimeout(go, 4000);
-      document.head.appendChild(shared);
+      window.DewLoadFailed = failed;
+      watch();
     })();
   </script>
+  <script type="module">import("./main.js").catch(function () { if (window.DewLoadFailed) DewLoadFailed(); });</script>
 </body>
 </html>

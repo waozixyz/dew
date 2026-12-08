@@ -12,25 +12,17 @@ import subprocess
 import tempfile
 import time
 from urllib.request import urlopen
-from urllib.request import Request
-from urllib.error import HTTPError
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
-ACCOUNT_PATH = Path('waozixyz/waozi/account')
-PROJECTS = next((parent for parent in ROOT.parents if (parent / ACCOUNT_PATH).is_dir()), ROOT.parents[2])
-ACCOUNT_SITE = PROJECTS / ACCOUNT_PATH
 
 
 class Browser:
     def __enter__(self):
-        scratch = ROOT / 'work/web-test'
-        scratch.mkdir(parents=True, exist_ok=True)
-        self.profile = Path(tempfile.mkdtemp(prefix='b-', dir=scratch))
+        self.profile = Path(tempfile.mkdtemp(prefix='dew-browser-'))
         env = {key: value for key, value in os.environ.items() if key not in
                {'DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY', 'DBUS_SESSION_BUS_ADDRESS', 'SESSION_MANAGER'}}
-        # Chromium's temporary Unix socket paths have a short kernel limit.
-        env.update(YUE_DESKTOP_RECOVERY='0', TMPDIR=str(ROOT / 'work'))
+        env.update(HARMONY_DESKTOP_RECOVERY='0')
         self.log = (self.profile / 'chromium.log').open('w+')
         self.process = subprocess.Popen([
             'xvfb-run', '-a', '--server-args=-screen 0 1280x900x24 -nolisten tcp',
@@ -44,10 +36,6 @@ class Browser:
         self.sequence = 0
         self.events = []
         self.responses = {}
-        self.request_handler = None
-        self.referral_replies = []
-        self.api_paths = []
-        self.api_statuses = []
         try:
             self.wait(lambda: (self.profile / 'DevToolsActivePort').exists(), 30, 'Chromium start')
             port = (self.profile / 'DevToolsActivePort').read_text().splitlines()[0]
@@ -133,59 +121,26 @@ class Browser:
             if 'id' in result:
                 self.responses[result['id']] = result
                 continue
-            if result.get('method') == 'Fetch.requestPaused' and self.request_handler:
-                self.request_handler(result['params'])
             if result.get('method') in {'Runtime.consoleAPICalled', 'Runtime.exceptionThrown'}:
                 self.events = (self.events + [result])[-30:]
 
-    def route_api(self, origin):
-        """Route real product API requests to a disposable Mesh HTTP fixture.
+    def inject(self, source):
+        self.command('Page.addScriptToEvaluateOnNewDocument', {'source': source})
 
-        This changes only test transport. Entity still signs its normal auth
-        handshake, and the local server still validates it and owns all credits.
-        """
-        self.route_origins({'https://api.waozi.xyz': origin})
+    def text(self, selector):
+        return self.evaluate('document.querySelector(' + json.dumps(selector) + ')?.textContent')
 
-    def route_origins(self, origins):
-        """Keep secure product origins while serving only local test fixtures."""
-        assert all(urlsplit(value).hostname == '127.0.0.1' for value in origins.values())
+    def press(self, selector):
+        self.evaluate('document.querySelector(' + json.dumps(selector) + ').click()')
 
-        def handle(event):
-            request = event['request']
-            source = urlsplit(request['url'])
-            origin = origins.get(source.scheme + '://' + source.netloc)
-            if origin is None:
-                self.command('Fetch.failRequest', {'requestId': event['requestId'], 'errorReason': 'BlockedByClient'})
-                return
-            headers = {key: value for key, value in request['headers'].items()
-                       if key.lower() not in {'host', 'content-length'}}
-            body = request.get('postData')
-            forwarded = Request(origin.rstrip('/') + source.path + ('?' + source.query if source.query else ''),
-                                data=body.encode() if body is not None else None,
-                                headers=headers, method=request['method'])
-            try:
-                response = urlopen(forwarded, timeout=15)
-            except HTTPError as error:
-                response = error
-            with response:
-                # Generated Wasm is larger than JSON. Keep both explicitly
-                # bounded, and never print binary response bodies.
-                limit = 1024 * 1024 if source.hostname == 'api.waozi.xyz' else 32 * 1024 * 1024
-                payload = response.read(limit + 1)
-                assert len(payload) <= limit, 'fixture response exceeds test bound'
-                if source.hostname == 'api.waozi.xyz':
-                    self.api_paths.append((request['method'], source.path))
-                    self.api_statuses.append((request['method'], source.path, response.status))
-                    if source.path.startswith('/api/v1/referrals/') and request['method'] != 'OPTIONS':
-                        self.referral_replies.append({'path': source.path, 'status': response.status,
-                                                     'body': json.loads(payload) if payload else {}})
-                response_headers = [{'name': key, 'value': value} for key, value in response.headers.items()
-                                    if key.lower() not in {'transfer-encoding', 'content-length', 'content-encoding'}]
-                self.command('Fetch.fulfillRequest', {'requestId': event['requestId'],
-                             'responseCode': response.status, 'responseHeaders': response_headers,
-                             'body': base64.b64encode(payload).decode()})
-        self.request_handler = handle
-        self.command('Fetch.enable', {'patterns': [{'urlPattern': 'https://*.waozi.xyz/*', 'requestStage': 'Request'}]})
+    def fill(self, selector, value):
+        target = 'document.querySelector(' + json.dumps(selector) + ')'
+        self.evaluate(f'{target}.focus(); {target}.select()')
+        self.command('Input.insertText', {'text': value})
+
+    def screenshot(self, path):
+        reply = self.command('Page.captureScreenshot', {'format': 'png'})
+        Path(path).write_bytes(base64.b64decode(reply['data']))
 
     def evaluate(self, expression, await_promise=False):
         response = self.command('Runtime.evaluate', {

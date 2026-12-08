@@ -1,0 +1,29 @@
+{
+  "prepare": "zx_dew_host_prepare",
+  "native": {
+    "sources": [
+      "native.c"
+    ],
+    "packages": [
+      "libcurl",
+      "libcrypto >= 3.5.0"
+    ]
+  },
+  "android": {
+    "sources": [
+      "native.c",
+      "android.c"
+    ],
+    "java": [
+      "java/DewHost.java",
+      "java/DewProvider.java"
+    ],
+    "permissions": [
+      "android.permission.INTERNET"
+    ],
+    "packages": [
+      "libcrypto >= 3.5.0"
+    ]
+  },
+  "web": "web.ts"
+}

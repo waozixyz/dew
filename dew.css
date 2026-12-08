@@ -1,0 +1,52 @@
+.dew {
+  box-sizing: border-box;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 24px;
+  font-family: var(--mui-font-family);
+  color: var(--mui-text);
+}
+.dew h1 {
+  margin: 0;
+  font-size: 34px;
+}
+.dew h2 {
+  margin: 0 0 10px;
+  font-size: 21px;
+}
+.dew-card {
+  padding: 18px;
+  margin: 16px 0;
+  border: 1px solid var(--mui-outline);
+  border-radius: 12px;
+  background: var(--mui-surface);
+}
+.dew-balance {
+  font-size: 28px;
+}
+.dew-address {
+  overflow-wrap: anywhere;
+  font-family: monospace;
+}
+.dew-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.dew button {
+  padding: 8px 12px;
+  margin: 6px;
+  border: 1px solid var(--mui-outline);
+  border-radius: 7px;
+  background: var(--mui-surface);
+  color: var(--mui-text);
+}
+.dew input {
+  display: block;
+  margin: 8px 0;
+  padding: 8px;
+  border: 1px solid var(--mui-outline);
+  border-radius: 7px;
+  background: var(--mui-field);
+  color: var(--mui-field-text);
+}

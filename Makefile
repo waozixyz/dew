@@ -1,47 +1,72 @@
-ZIRAN ?= ziran
-LOCK_FLAGS := $(if $(wildcard ziran.local.toml),,--locked)
-TOOLCHAIN = $(shell $(ZIRAN) pkg path ziran $(LOCK_FLAGS))
-ENTITY = $(shell $(ZIRAN) pkg path entity $(LOCK_FLAGS))
-PORT ?= 8095
+# Run from the Tao checkout root: make -f apps/waozi/dew/Makefile test
+DEW := apps/waozi/dew
+TSC ?= node_modules/.bin/tsc
 
-.PHONY: all test web web-test serve
-# Where the site is built; the browser test builds its own copy elsewhere.
-WEB ?= build/web
+# The native dew-host provider links libcurl. This machine has no libcurl
+# development package, so pkg-config reads the nix store copies of libcurl
+# and its transitive metadata when they exist. OpenSSL joins the list so
+# libcrypto and the libssl that the nix libcurl records resolve from one
+# consistent nix source at link time; the executed binary still uses the
+# system libcurl, libssl and libcrypto, which provide every symbol Dew
+# references (ML-DSA-44 arrived in OpenSSL 3.5).
+space := $(empty) $(empty)
+NIX_CURL_DEPS := openssl curl libidn2 libpsl libssh2 nghttp2 ngtcp2 nghttp3
+CURL_PKGCONFIG := $(foreach dep,$(NIX_CURL_DEPS),$(firstword $(sort $(wildcard /nix/store/*-$(dep)-*-dev/lib/pkgconfig))))
+ifneq ($(strip $(CURL_PKGCONFIG)),)
+export PKG_CONFIG_PATH := $(subst $(space),:,$(strip $(CURL_PKGCONFIG))):$(PKG_CONFIG_PATH)
+endif
 
-all: web
+# Host providers for this application resolve through the explicit service
+# path only; descriptor-less bindings keep resolving through the shared
+# installed-application registry.
+export ZIRAN_SERVICE_PATH := $(realpath $(DEW)/host)
 
-test: build/model-test/test
-	env -u DISPLAY -u WAYLAND_DISPLAY build/model-test/test
-	$(ZIRAN) fmt --check src/*.zi src/web/*.zi tests/*.zi
-	python3 tests/web_site_test.py --landing-only
+.PHONY: check build fixture native native-run app-native cli android-provider test
 
-build/model-test/test: src/topup_model.zi tests/topup_model_test.zi ziran.lock
-	rm -rf build/model-test
-	$(ZIRAN) build --project $(LOCK_FLAGS) --target=c --entry topup_model_test:main -o build/model-test tests/topup_model_test.zi
-	$(CC) -std=c99 -O2 -I'$(TOOLCHAIN)/include' -Ibuild/model-test $$(find build/model-test -type d -printf ' -iquote %p') \
-		$$(find build/model-test -name '*.c') -o $@
+check:
+	$(TSC) -p $(DEW)/tsconfig.json
+	./ziran check $(DEW)/app.tsx
+	./ziran check $(DEW)/cli.tsx
+	./ziran check $(DEW)/tests/fixture_app.tsx
+	./ziran check $(DEW)/consumer.ts
 
-# The page and the shared Profile, linked with Entity's account provider.
-# build/web is the whole site; version.json names the source it came from.
-web:
-	$(MAKE) -C '$(ENTITY)' build/entity.zx ZIRAN='$(TOOLCHAIN)/build/bin/ziran'
-	rm -rf $(WEB)
-	ZIRAN='$(TOOLCHAIN)/build/bin/ziran' python3 '$(ENTITY)/scripts/build-web.py' \
-		--profile '$(ENTITY)/build/entity.zx' --source src/web/dew_web.tsx \
-		--entry dew_web:main --emit-main --output $(WEB)/runtime.html
-	rm -f $(WEB)/runtime.html
-	cp site/index.html site/_headers site/_redirects site/icon.svg site/manifest.webmanifest site/og.jpg site/icon-512.png site/apple-touch-icon.png $(WEB)/
-	cp src/web/referral.js $(WEB)/
-	printf '{"version":"%s","revision":"%s"}\n' \
-		"$$(python3 -c 'import json; print(json.load(open("version.json"))["version"])')" \
-		"$$(git rev-parse HEAD)" > $(WEB)/version.json
+build: check
+	mkdir -p $(DEW)/build
+	./ziran build $(DEW)/app.tsx -o $(DEW)/build/dew.zx
 
-# Opens the site in a private headless browser. The test drives the page
-# through Kryon's test driver, which only a build made with KRYON_TEST_DRIVER
-# set includes, so it builds its own copy and leaves build/web as published.
-web-test:
-	KRYON_TEST_DRIVER=1 $(MAKE) web WEB=build/web-test
-	python3 tests/web_site_test.py build/web-test
+fixture:
+	mkdir -p $(DEW)/build
+	node_modules/.bin/esbuild $(DEW)/tests/behavior.ts --bundle --platform=node --outfile=$(DEW)/build/behavior.cjs
+	node $(DEW)/build/behavior.cjs
 
-serve:
-	python3 -m http.server $(PORT) --bind 127.0.0.1 --directory build/web
+native:
+	mkdir -p $(DEW)/build/native-fixture
+	./ziran build $(DEW)/tests/fixture_app.tsx --target native -o $(DEW)/build/native-fixture/dew-fixture
+
+native-run: native
+	python3 $(DEW)/tests/native_run.py
+
+# The installed application image with its real dew-host provider linked.
+app-native:
+	mkdir -p $(DEW)/build
+	./ziran build $(DEW)/app.tsx --target native -o $(DEW)/build/dew-app
+
+# The installed per-request endpoint: one DewService request on stdin, one
+# JSON reply on stdout, with the same real provider linked.
+cli:
+	mkdir -p $(DEW)/build
+	./ziran build $(DEW)/cli.tsx --target native -o $(DEW)/build/dew-cli
+
+# The Android shared installation: one exported ContentProvider serving the
+# same per-request DewService contract through the headless runtime. The
+# provider owns authority org.ziranlang.installedapp.dew and declares API 1.
+android-provider:
+	mkdir -p $(DEW)/build
+	ZIRAN_ANDROID_BUILD=$(DEW)/build/android \
+	ZIRAN_ANDROID_APK=$(DEW)/build/dew-provider.apk \
+	ZIRAN_ANDROID_MANIFEST=$(DEW)/android/manifest.xml \
+	./android/build.sh $(DEW)/cli.tsx
+
+test: check build fixture native-run web-test
+
+include $(DEW)/Web.mk

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Port Dew’s shared service and interface to Tao. Linux, Android and the browser resolve the current Dew installation by its API and stable application ID.
+
 - Run signed referral browser integration against the native Mesh server with a disposable database.
 
 - Migrate Dew’s top-up page and the Profile header to native Ziran TSX. The web build uses the TSX entry point and the locked Ziran bbaac5e4, Kryon 71a62c5a and Entity afac03a9 packages.

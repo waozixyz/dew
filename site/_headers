@@ -3,11 +3,8 @@
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: DENY
 
-/version.json
-  Cache-Control: no-store
-
 /*.wasm
   Cache-Control: no-cache
 
-/runtime.js
+/*.js
   Cache-Control: no-cache

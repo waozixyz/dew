@@ -1,180 +1,123 @@
 #!/usr/bin/env python3
-"""Exercise actual browser attribution and generated Dew/Entity Wasm without Node."""
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+"""Drive the standalone PWA shell: invite routing, hints and page assets."""
 import argparse
+from contextlib import contextmanager
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
+import shutil
+import tempfile
 import threading
 from urllib.parse import urlsplit
 
-from browser import ACCOUNT_SITE, Browser, ROOT
+from browser import Browser
+
+
+def prepare_site(source):
+    """Serve the real site files plus a stub module so the page never reloads."""
+    work = Path(tempfile.mkdtemp(prefix='dew-site-'))
+    for path in source.iterdir():
+        if path.is_file():
+            shutil.copyfile(path, work / path.name)
+    (work / 'main.js').write_text('// Site shell fixture: the checked app is not part of this build.\nexport {}\n')
+    return work
 
 
 class Handler(SimpleHTTPRequestHandler):
-    site = ROOT / 'site'
-    landing_only = False
-    shared_account = False
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, directory=str(self.site), **kwargs)
+    def __init__(self, *args, site, **kwargs):
+        self.site = site
+        super().__init__(*args, directory=str(site), **kwargs)
 
     def log_message(self, *unused):
         pass
 
     def do_GET(self):
-        path = urlsplit(self.path).path
-        if path.startswith('/__account/'):
-            name = path.removeprefix('/__account/')
-            if name == 'hub':
-                name = 'hub.html'
-            if name not in {'share.js', 'hub.html'}:
-                return self.send_error(404)
-            public_file = ACCOUNT_SITE / name
-            return self.answer(public_file.read_bytes(), 'text/javascript' if name.endswith('.js') else 'text/html')
-        if path == '/referral.js' and self.landing_only:
-            return self.answer((ROOT / 'src/web/referral.js').read_bytes(), 'text/javascript')
-        if path == '/runtime.js' and self.landing_only:
-            return self.answer(b'window.runtimeStarted = (window.runtimeStarted || 0) + 1;', 'text/javascript')
-        if path in {'/', '/invite', '/referrals'} or path.startswith('/invite/'):
-            page = (self.site / 'index.html').read_text()
-            # The test is entirely offline: no production hub/account/network.
-            if not self.shared_account:
-                page = page.replace("shared.src = 'https://account.waozi.xyz/share.js';",
-                                    "shared.src = '/test-share.js';")
-            if not self.landing_only:
-                page = page.replace('window.Module = {', "window.Module = { preRun: [function () { ENV.KRYON_TEST_DRIVER = '/test'; Module.FS.mkdir('/test'); }],")
-            return self.answer(page.encode(), 'text/html')
-        if path == '/test-share.js':
-            return self.answer(b'window.WaoziAccount = {attach: function () {return Promise.resolve();}};', 'text/javascript')
-        return super().do_GET()
+        path = urlsplit(self.path).path.rstrip('/')
+        if path in {'', '/invite', '/referrals'} or path.startswith('/invite/'):
+            page = (self.site / 'index.html').read_bytes()
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/html; charset=utf-8')
+            self.send_header('Content-Length', str(len(page)))
+            self.end_headers()
+            self.wfile.write(page)
+        else:
+            super().do_GET()
 
-    def answer(self, body, content_type):
-        self.send_response(200)
-        self.send_header('Content-Type', content_type + '; charset=utf-8')
-        self.send_header('Access-Control-Allow-Origin', '*')
-        self.end_headers()
-        self.wfile.write(body)
 
-    def do_POST(self):
-        if self.path != '/__transport_test':
-            return self.send_error(404)
-        body = self.rfile.read(int(self.headers.get('Content-Length', 0)))
-        self.answer(json.dumps({'received': body.decode()}).encode(), 'application/json')
+@contextmanager
+def local_site(site):
+    server = ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, site=site.resolve()))
+    worker = threading.Thread(target=server.serve_forever)
+    worker.start()
+    try:
+        yield f'http://127.0.0.1:{server.server_port}'
+    finally:
+        server.shutdown()
+        server.server_close()
+        worker.join()
 
 
 def landing(browser, origin):
     browser.navigate(origin + '/invite/TEST_CODE?app=shovey&lang=de')
     assert browser.evaluate('DewReferral.code') == 'TEST_CODE'
     assert browser.evaluate('DewReferral.requested') is True
-    assert browser.evaluate('document.querySelector("#referral-gift").textContent.includes("sofort 20 Dew")')
-    assert browser.evaluate('Module.referralRequested') is True
+    assert 'sofort 20 Dew' in browser.text('#referral-gift')
+    assert browser.evaluate('document.querySelector("#referral-landing").lang') == 'de'
+    assert browser.text('#referral-open') == 'Anmelden / Einladung annehmen'
     browser.navigate(origin + '/?lang=es')
-    assert browser.evaluate('DewReferral.code') == 'TEST_CODE', 'code lost across sign-in/reload'
+    assert browser.evaluate('DewReferral.code') == 'TEST_CODE'
     assert browser.evaluate('DewReferral.sourceApp') == 'shovey'
-    assert browser.evaluate('document.querySelector("#referral-manual").textContent.includes("Guarda")')
+    assert browser.text('#referral-title') == 'Tu invitación de Dew'
     browser.navigate(origin + '/?ref=%3Cscript%3E&lang=en')
-    assert browser.evaluate('DewReferral.code') == '', 'invalid link must not recover older code'
-    assert browser.evaluate('document.querySelector("#referral-manual").textContent.includes("manually")')
-    browser.navigate(origin + '/invite/STORE_CODE?platform=gplay&app=shovey')
-    assert browser.evaluate('DewReferral.fundingAllowed') is False
-    assert browser.evaluate('Module.referralOnly') is True, 'store link opened payment flow'
-    assert browser.evaluate('document.querySelector("#referral-code").textContent') == 'STORE_CODE'
-    browser.navigate(origin + '/')
-    assert browser.evaluate('DewReferral.fundingAllowed') is False, 'reload lost store source restriction'
-    assert browser.evaluate('document.querySelector("#referral-open").hidden') is False, 'store hint blocked welcome claim'
-    for platform in ['apple', 'amazon', 'unrecognized']:
+    assert browser.evaluate('DewReferral.code') == '', 'invalid link retained an older code'
+    assert 'manually' in browser.text('#referral-manual')
+    for platform in ['gplay', 'apple', 'amazon', 'unrecognized']:
         browser.navigate(origin + '/invite/STORE_CODE?platform=' + platform)
         assert browser.evaluate('DewReferral.fundingAllowed') is False
+        assert browser.text('#referral-code') == 'STORE_CODE'
+        assert 'payment options' in browser.text('#referral-gift')
+        assert browser.text('#referral-open') == 'My referrals'
+    browser.navigate(origin + '/')
+    assert browser.evaluate('DewReferral.fundingAllowed') is False
     browser.navigate(origin + '/invite/DIRECT_CODE?platform=fdroid&lang=fr')
     assert browser.evaluate('DewReferral.fundingAllowed') is True
     assert browser.evaluate('document.querySelector("#referral-landing").lang') == 'en'
-    browser.evaluate('document.querySelector("#referral-forget").click()')
-    browser.wait(lambda: browser.evaluate('location.pathname + location.search') == '/?lang=en')
-    browser.wait(lambda: browser.evaluate('typeof DewReferral !== "undefined" && DewReferral.code === ""'))
-    assert browser.evaluate('DewReferral.requested') is False
-    # A privacy-restricted browser still keeps the original link available.
-    browser.command('Page.addScriptToEvaluateOnNewDocument', {'source':
-        "Storage.prototype.getItem = Storage.prototype.setItem = function () {throw Error('disabled')};"})
+    browser.press('#referral-forget')
+    browser.wait(lambda: browser.evaluate('location.search') == '?lang=en', 10, 'dismiss invitation')
+    browser.wait(
+        lambda: browser.evaluate(
+            'typeof DewReferral === "undefined" ? null : DewReferral.code') == '',
+        10, 'invite forgotten on the reloaded page')
+    browser.inject("Storage.prototype.getItem = Storage.prototype.setItem = function () {throw Error('disabled')};")
     browser.navigate(origin + '/?ref=MANUAL_CODE&view=referrals')
-    assert browser.evaluate('DewReferral.code') == 'MANUAL_CODE'
-    browser.route_api(origin)
-    response = browser.evaluate("fetch('https://api.waozi.xyz/__transport_test', {method:'POST',body:'fixture'}).then(r => r.json())", True)
-    assert response == {'received': 'fixture'}, 'local-only API routing changed request bytes'
-    print('Local browser tests: link/manual fallback, reload, EN/DE/ES, invalid code, storage denial, source routing passed')
+    assert browser.text('#referral-code') == 'MANUAL_CODE'
+    assert browser.evaluate('DewReferral.requested') is True
+    print('Local browser tests: invite routing, persistent platform hint, EN/DE/ES and storage denial')
 
 
-def driver(browser, verb):
-    serial = browser.evaluate('(window.testSerial = (window.testSerial || 0) + 1)')
-    command = json.dumps(str(serial) + '\t' + verb + '\n')
-    browser.evaluate(f'Module.FS.writeFile("/test/next", {command}); Module.FS.rename("/test/next", "/test/command")')
-    Browser.wait(lambda: browser.evaluate('Module.FS.analyzePath("/test/reply").exists'), 15, verb)
-    response = browser.evaluate('JSON.parse(Module.FS.readFile("/test/reply", {encoding:"utf8"}))')
-    browser.evaluate('Module.FS.unlink("/test/reply")')
-    assert response['ok'], response
-    return response
-
-
-def generated(browser, origin):
-    browser.navigate(origin + '/')
-    browser.wait(lambda: browser.evaluate('!!(window.Module && Module.profileReady)'), 90, 'generated app startup')
-    assert browser.evaluate('Module.sharedAccountReady') is True, 'actual shared account hub did not complete handoff'
-    tree = driver(browser, 'tree')
-    assert 'My referrals' in json.dumps(tree), 'topup has no referrals entry'
-    button = driver(browser, 'find\tkey=60006')['nodes'][0]
-    browser.click(button['x'] + button['width'] / 2, button['y'] + button['height'] / 2)
-    browser.wait(lambda: browser.evaluate('!!Module.profileVisible'), 15, 'referrals entry')
-    browser.navigate(origin + '/invite/MANUAL_CODE')
-    browser.wait(lambda: browser.evaluate('!!(window.Module && Module.profileReady && Module.profileVisible)'), 90, 'referral landing')
-    tree = driver(browser, 'tree')
-    assert 'My referrals' in json.dumps(tree), 'Entity referral route did not open'
-    assert browser.evaluate('Module.referralCode') == 'MANUAL_CODE', 'landing lost prefill'
-    assert 'MANUAL_CODE' in json.dumps(tree), 'signed-out flow hides the manual fallback code'
-    signin = driver(browser, 'find\tkey=78005')['nodes'][0]
-    browser.click(signin['visible_x'] + signin['visible_width'] / 2,
-                  signin['visible_y'] + signin['visible_height'] / 2)
-    browser.wait(lambda: any(node['key'] == 820 for node in driver(browser, 'tree')['nodes']),
-                 10, 'referral sign-in opens actual account choices')
-    browser.navigate(origin + '/invite/STORE_CODE?platform=play&app=shovey')
-    browser.wait(lambda: browser.evaluate('!!(window.Module && Module.profileReady && Module.profileVisible)'), 90, 'store-source referral route')
-    tree = driver(browser, 'tree')
-    assert 'STORE_CODE' in json.dumps(tree)
-    assert any(node['key'] == 78005 for node in tree['nodes']), 'store hint blocked sign-in/welcome claim'
-    assert not any(node['key'] in {60020, 60030, 60040} for node in tree['nodes']), 'store route exposed web purchase'
-    for _ in range(2):
-        browser.click(54, 28)
-        tree = driver(browser, 'tree')
-        assert not any(node['key'] in {60020, 60030, 60040} for node in tree['nodes']), 'Back exposed web purchase'
-    for locale, title in [('de', 'Meine Empfehlungen'), ('es', 'Mis referidos')]:
-        browser.navigate(origin + '/referrals?lang=' + locale)
-        browser.wait(lambda: browser.evaluate('!!(window.Module && Module.profileReady && Module.profileVisible)'),
-                     90, 'translated shared referrals')
-        assert any(node['key'] == 78003 and node['label'] == title for node in driver(browser, 'tree')['nodes'])
-    assert 'frame failed' not in json.dumps(browser.events), browser.events
-    print('Local generated-app browser tests: Dew entry, shared Entity referral route and landing prefill passed')
+def assets(browser, origin):
+    manifest = browser.evaluate("fetch('/manifest.webmanifest').then(response => response.json())", True)
+    assert manifest['start_url'] == '/' and manifest['display'] == 'standalone'
+    assert all(browser.evaluate(f'fetch({json.dumps("/" + icon["src"])}).then(res => res.ok)', True)
+               for icon in manifest['icons'])
+    assert browser.evaluate("fetch('/og.jpg').then(res => res.ok)", True)
+    redirects = (Path(__file__).resolve().parents[1] / 'site/_redirects').read_text()
+    assert '/invite/*' in redirects and '/index.html' in redirects
+    print('Local browser tests: PWA manifest, icons, social image and referral rewrites')
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('site', nargs='?', default=ROOT / 'build/web-test', type=Path)
-    parser.add_argument('--landing-only', action='store_true')
+    parser.add_argument('site', nargs='?', default=str(Path(__file__).resolve().parents[1] / 'site'))
     args = parser.parse_args()
-    Handler.site = ROOT / 'site' if args.landing_only else args.site.resolve()
-    Handler.landing_only = args.landing_only
-    Handler.shared_account = not args.landing_only
-    server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    work = prepare_site(Path(args.site))
     try:
-        with Browser() as browser:
-            if args.landing_only:
-                landing(browser, f'http://127.0.0.1:{server.server_port}')
-            else:
-                local = f'http://127.0.0.1:{server.server_port}'
-                browser.route_origins({'https://dew.waozi.xyz': local,
-                                       'https://account.waozi.xyz': local + '/__account'})
-                generated(browser, 'https://dew.waozi.xyz')
+        with local_site(work) as origin, Browser() as browser:
+            landing(browser, origin)
+            assets(browser, origin)
     finally:
-        server.shutdown()
-        server.server_close()
+        shutil.rmtree(work, ignore_errors=True)
 
 
 if __name__ == '__main__':
