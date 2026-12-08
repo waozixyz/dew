@@ -46,9 +46,8 @@ static JNIEnv *attached(void) {
   if ((*bridge.vm)->GetEnv(bridge.vm, (void **)&env, JNI_VERSION_1_6) == JNI_OK) {
     return env;
   }
-  return (*bridge.vm)->AttachCurrentThread(bridge.vm, &env, NULL) == JNI_OK
-             ? env
-             : NULL;
+  return (*bridge.vm)->AttachCurrentThread(bridge.vm, &env, NULL) == JNI_OK ? env
+                                                                            : NULL;
 }
 
 /* UTF-16 values round-trip through the JVM without reinterpretation. */
@@ -58,14 +57,12 @@ static jstring java_text(JNIEnv *env, const char *text) {
 }
 
 static ZxValue field(ZxValue object, const char *name) {
-  return object.type == ZX_OBJECT
-             ? zx_get(&machine, object, zx_utf8(&machine, name))
-             : zx_void();
+  return object.type == ZX_OBJECT ? zx_get(&machine, object, zx_utf8(&machine, name))
+                                  : zx_void();
 }
 
-int dew_http_perform(const char *method, const char *url,
-                     const char *const headers[], size_t header_count,
-                     const char *body, DewHttpResult *result) {
+int dew_http_perform(const char *method, const char *url, const char *const headers[],
+                     size_t header_count, const char *body, DewHttpResult *result) {
   memset(result, 0, sizeof *result);
   JNIEnv *env = attached();
   if (!env || !bridge.host) {
@@ -82,12 +79,12 @@ int dew_http_perform(const char *method, const char *url,
   if (!request) {
     return 0;
   }
-  size_t at = (size_t)snprintf(
-      request, capacity, "{\"method\":\"%s\",\"url\":\"%s\",\"headers\":[",
-      method, url);
+  size_t at =
+      (size_t)snprintf(request, capacity,
+                       "{\"method\":\"%s\",\"url\":\"%s\",\"headers\":[", method, url);
   for (size_t i = 0; i < header_count; i++) {
-    at += (size_t)snprintf(request + at, capacity - at, "%s\"%s\"",
-                           i ? "," : "", headers[i]);
+    at += (size_t)snprintf(request + at, capacity - at, "%s\"%s\"", i ? "," : "",
+                           headers[i]);
   }
   at += (size_t)snprintf(request + at, capacity - at, "],\"body\":");
   if (body) {
@@ -122,8 +119,7 @@ int dew_http_perform(const char *method, const char *url,
   const jchar *text = (*env)->GetStringChars(env, answer, NULL);
   ZxValue envelope = zx_void();
   if (text) {
-    envelope =
-        zx_string(&machine, text, (size_t)(*env)->GetStringLength(env, answer));
+    envelope = zx_string(&machine, text, (size_t)(*env)->GetStringLength(env, answer));
     (*env)->ReleaseStringChars(env, answer, text);
   }
   (*env)->DeleteLocalRef(env, answer);
@@ -152,8 +148,7 @@ int dew_open_url(const char *url) {
   if (!request) {
     return 0;
   }
-  jboolean opened =
-      (*env)->CallBooleanMethod(env, bridge.host, bridge.open, request);
+  jboolean opened = (*env)->CallBooleanMethod(env, bridge.host, bridge.open, request);
   (*env)->DeleteLocalRef(env, request);
   if ((*env)->ExceptionCheck(env)) {
     (*env)->ExceptionClear(env);
@@ -171,8 +166,7 @@ int dew_clipboard_copy(const char *value) {
   if (!request) {
     return 0;
   }
-  jboolean copied =
-      (*env)->CallBooleanMethod(env, bridge.host, bridge.copy, request);
+  jboolean copied = (*env)->CallBooleanMethod(env, bridge.host, bridge.copy, request);
   (*env)->DeleteLocalRef(env, request);
   if ((*env)->ExceptionCheck(env)) {
     (*env)->ExceptionClear(env);
@@ -200,14 +194,12 @@ void zx_dew_host_prepare(ZxRuntime *r, void *platform) {
     return;
   }
   DEW_LOG("prepare: DewHost class found");
-  jmethodID constructor = (*env)->GetMethodID(
-      env, type, "<init>", "(Landroid/content/Context;)V");
-  bridge.http = (*env)->GetMethodID(
-      env, type, "http", "(Ljava/lang/String;)Ljava/lang/String;");
-  bridge.open =
-      (*env)->GetMethodID(env, type, "open", "(Ljava/lang/String;)Z");
-  bridge.copy =
-      (*env)->GetMethodID(env, type, "copy", "(Ljava/lang/String;)Z");
+  jmethodID constructor =
+      (*env)->GetMethodID(env, type, "<init>", "(Landroid/content/Context;)V");
+  bridge.http =
+      (*env)->GetMethodID(env, type, "http", "(Ljava/lang/String;)Ljava/lang/String;");
+  bridge.open = (*env)->GetMethodID(env, type, "open", "(Ljava/lang/String;)Z");
+  bridge.copy = (*env)->GetMethodID(env, type, "copy", "(Ljava/lang/String;)Z");
   jobject host = NULL;
   if (constructor && bridge.http && bridge.open && bridge.copy) {
     if ((*env)->ExceptionCheck(env)) {
@@ -332,8 +324,7 @@ static int boot(JNIEnv *env, jobject assets_manager, jstring directory,
     char names[512];
     size_t at = 0;
     names[0] = 0;
-    for (uint32_t i = 0;
-         i < module->export_count && at + 48 < sizeof names; i++) {
+    for (uint32_t i = 0; i < module->export_count && at + 48 < sizeof names; i++) {
       ZxValue name = program->strings[module->exports[i].name];
       if (name.type != ZX_STRING) {
         continue;
@@ -341,15 +332,14 @@ static int boot(JNIEnv *env, jobject assets_manager, jstring directory,
       if (i) {
         names[at++] = ' ';
       }
-      for (size_t j = 0;
-           j < name.heap->length && at + 8 < sizeof names; j++) {
+      for (size_t j = 0; j < name.heap->length && at + 8 < sizeof names; j++) {
         unsigned int unit = name.heap->text[j];
         names[at++] = unit < 128 ? (char)unit : '?';
       }
     }
     names[at] = 0;
-    DEW_LOG("boot: DewService export missing; exports(%u): %s",
-            module->export_count, names);
+    DEW_LOG("boot: DewService export missing; exports(%u): %s", module->export_count,
+            names);
     return 0;
   }
   DEW_LOG("boot: DewService export ready");
@@ -380,8 +370,7 @@ JNIEXPORT jstring JNICALL Java_com_ziran_modules_DewProvider_nativeRequest(
       ZxValue answer = zx_call(&machine, dew_service, &ask, 1);
       if (answer.type == ZX_STRING) {
         DEW_LOG("request: reply of %zu chars", (size_t)answer.heap->length);
-        reply = (*env)->NewString(env, answer.heap->text,
-                                  (jsize)answer.heap->length);
+        reply = (*env)->NewString(env, answer.heap->text, (jsize)answer.heap->length);
       } else {
         DEW_LOG("request: DewService answered a non-string (type %d)",
                 (int)answer.type);

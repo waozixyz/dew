@@ -469,8 +469,7 @@ static void http_free(HttpResult *result) {
 #ifndef __ANDROID__
 __attribute__((weak)) int dew_http_perform(const char *method, const char *url,
                                            const char *const headers[],
-                                           size_t header_count,
-                                           const char *body,
+                                           size_t header_count, const char *body,
                                            HttpResult *result) {
   memset(result, 0, sizeof *result);
   CURL *easy = curl_easy_init();
@@ -632,7 +631,7 @@ static int login_chain(DewState *state, DewKeys *keys, ZxRuntime *r) {
                                  sig_header};
   HttpResult login;
   if (!dew_http_perform("POST", ORIGIN "/api/v1/sync/login", login_headers, 4, body,
-                    &login)) {
+                        &login)) {
     free(body);
     http_free(&login);
     return 0;
@@ -690,9 +689,8 @@ static int bearer_request(DewState *state, DewKeys *keys, ZxRuntime *r,
                                   client_header, auth,
                                   "Content-Type: application/json"};
     http_free(result);
-    if (dew_http_perform(method, url, body ? post_headers : get_headers,
-                         body ? 5 : 4, body,
-                     result)) {
+    if (dew_http_perform(method, url, body ? post_headers : get_headers, body ? 5 : 4,
+                         body, result)) {
       ok = result->status != 401;
     }
     if (!ok && attempt == 0) {
@@ -1151,8 +1149,7 @@ static ZxValue op_copy(ZxRuntime *r, ZxValue data) {
 }
 
 static ZxValue op_signin(ZxRuntime *r) {
-  return dew_open_url(HUB_URL) ? reply_done(r, 0, zx_null())
-                               : reply_unavailable(r);
+  return dew_open_url(HUB_URL) ? reply_done(r, 0, zx_null()) : reply_unavailable(r);
 }
 
 static ZxValue op_profile_open(ZxRuntime *r, ZxValue data) {

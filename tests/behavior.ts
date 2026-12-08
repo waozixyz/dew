@@ -78,7 +78,10 @@ const dew = createDew(
     if (operation === "public") {
       transfers++;
       const request = fields(input.request);
-      expect(request.method === "GET" && request.body === "", "read-only public request");
+      expect(
+        request.method === "GET" && request.body === "",
+        "read-only public request"
+      );
       if (request.path === "/api/v1/rates") {
         return ok(quote);
       }

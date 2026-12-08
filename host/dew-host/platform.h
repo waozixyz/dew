@@ -17,9 +17,8 @@ typedef struct {
 /* One synchronous HTTP exchange. Success carries the HTTP status and the
    response body (NULL for an empty body); a transport failure answers 0
    with status 0. The caller releases result->body. */
-int dew_http_perform(const char *method, const char *url,
-                     const char *const headers[], size_t header_count,
-                     const char *body, DewHttpResult *result);
+int dew_http_perform(const char *method, const char *url, const char *const headers[],
+                     size_t header_count, const char *body, DewHttpResult *result);
 
 /* Hand one URL to the platform opener; answers whether the handoff
    succeeded. */

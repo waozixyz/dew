@@ -14,10 +14,12 @@ import java.nio.charset.StandardCharsets;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** Android platform seams for the Dew host: the C implementation in
+/**
+   Android platform seams for the Dew host: the C implementation in
     native.c performs every business step; this class only reaches the
     operating system through the JVM, which brings the system HTTPS
-    certificate store, real ACTION_VIEW handoffs and the system clipboard. */
+    certificate store, real ACTION_VIEW handoffs and the system clipboard.
+ */
 public final class DewHost {
     private static final int CONNECT_TIMEOUT_MS = 10000;
     private static final int READ_TIMEOUT_MS = 20000;
@@ -29,14 +31,16 @@ public final class DewHost {
         context = owner;
     }
 
-    /** One synchronous exchange. The request carries {method, url, headers,
+    /**
+       One synchronous exchange. The request carries {method, url, headers,
         body}; the reply carries {status, body} with a null body for an empty
-        response and status 0 for a transport failure. */
+        response and status 0 for a transport failure.
+     */
     public String http(String request) {
         try {
             JSONObject query = new JSONObject(request);
-            HttpURLConnection connection = (HttpURLConnection)
-                new URL(query.getString("url")).openConnection();
+            HttpURLConnection connection =
+                (HttpURLConnection) new URL(query.getString("url")).openConnection();
             connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
             connection.setReadTimeout(READ_TIMEOUT_MS);
             connection.setInstanceFollowRedirects(false);
@@ -45,8 +49,7 @@ public final class DewHost {
                 for (int i = 0; i < headers.length(); i++) {
                     String[] pair = headers.getString(i).split(":", 2);
                     if (pair.length == 2) {
-                        connection.setRequestProperty(pair[0].trim(),
-                                                      pair[1].trim());
+                        connection.setRequestProperty(pair[0].trim(), pair[1].trim());
                     }
                 }
             }
@@ -59,8 +62,8 @@ public final class DewHost {
                 }
             }
             int status = connection.getResponseCode();
-            InputStream stream = status >= 400
-                ? connection.getErrorStream() : connection.getInputStream();
+            InputStream stream = status >= 400 ? connection.getErrorStream()
+                                               : connection.getInputStream();
             String text = stream == null ? null : read(stream);
             JSONObject reply = new JSONObject();
             reply.put("status", status);
@@ -81,14 +84,13 @@ public final class DewHost {
             }
             bytes.write(buffer, 0, read);
         }
-        return bytes.size() == 0
-            ? null : bytes.toString("UTF-8");
+        return bytes.size() == 0 ? null : bytes.toString("UTF-8");
     }
 
     public boolean open(String url) {
         try {
             context.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                                      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             return true;
         } catch (Exception failure) {
             return false;
@@ -97,8 +99,8 @@ public final class DewHost {
 
     public boolean copy(String value) {
         try {
-            ClipboardManager clipboard = (ClipboardManager)
-                context.getSystemService(Context.CLIPBOARD_SERVICE);
+            ClipboardManager clipboard =
+                (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
             if (clipboard == null) {
                 return false;
             }

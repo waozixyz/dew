@@ -7,10 +7,12 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
 
-/** The shared Dew installation on Android: one exported provider per stable
+/**
+   The shared Dew installation on Android: one exported provider per stable
     application ID serves every consumer over IPC (the contract in
     modules/app/README.md). Each call runs one DewService request through
-    the real headless runtime and its linked dew-host provider. */
+    the real headless runtime and its linked dew-host provider.
+ */
 public final class DewProvider extends ContentProvider {
     static final String METHOD = "org.ziranlang.installedapp.request";
     static final String ID = "dew";
@@ -20,9 +22,8 @@ public final class DewProvider extends ContentProvider {
         System.loadLibrary("ziran");
     }
 
-    private static native String nativeRequest(Object assetManager,
-                                               String directory, Object context,
-                                               String request);
+    private static native String nativeRequest(
+        Object assetManager, String directory, Object context, String request);
 
     @Override
     public boolean onCreate() {
@@ -37,8 +38,7 @@ public final class DewProvider extends ContentProvider {
         Object requested = extras == null ? null : extras.get("api");
         int api = requested instanceof Number ? ((Number) requested).intValue() : 0;
         if (!METHOD.equals(method) || extras == null
-            || !ID.equals(extras.getString("id"))
-            || api != API || argument == null) {
+            || !ID.equals(extras.getString("id")) || api != API || argument == null) {
             return null;
         }
         Context context = getContext();
@@ -48,8 +48,7 @@ public final class DewProvider extends ContentProvider {
         String reply;
         synchronized (DewProvider.class) {
             reply = nativeRequest(context.getAssets(),
-                                  context.getFilesDir().getAbsolutePath(),
-                                  context, argument);
+                context.getFilesDir().getAbsolutePath(), context, argument);
         }
         if (reply == null) {
             return null;
@@ -61,7 +60,7 @@ public final class DewProvider extends ContentProvider {
 
     @Override
     public Cursor query(Uri uri, String[] projection, String selection,
-                        String[] arguments, String order) {
+        String[] arguments, String order) {
         return null;
     }
 
@@ -81,8 +80,8 @@ public final class DewProvider extends ContentProvider {
     }
 
     @Override
-    public int update(Uri uri, ContentValues values, String selection,
-                      String[] arguments) {
+    public int update(
+        Uri uri, ContentValues values, String selection, String[] arguments) {
         return 0;
     }
 }
