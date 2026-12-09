@@ -68,7 +68,7 @@ The node supplies the conversion rate and confirmation requirement. Other-coin p
 
 ## Local build and verification
 
-Run from the Tao checkout root (`/mnt/storage/Projects/tao`).
+Run from the Tao checkout root (`/mnt/storage/Projects/ziran`).
 
 ```sh
 make -f apps/waozi/dew/Makefile check        # tsc + ./ziran check app, fixture, consumer
@@ -77,14 +77,14 @@ make -f apps/waozi/dew/Makefile fixture      # business-layer parity checks on n
 make -f apps/waozi/dew/Makefile native-run   # fixture app built --target native, run on a private Xvfb
 make -f apps/waozi/dew/Makefile web-test     # fixture app built --target web + browser tests
 make -f apps/waozi/dew/Makefile web          # the installed PWA with the dew-host web provider
-make -f apps/waozi/dew/Makefile web-service  # build/dew-service.js provider bundle + install.json record
+make -f apps/waozi/dew/Makefile web-service  # headless ZX endpoint, browser provider and install record
 make -f apps/waozi/dew/Makefile app-native   # installed app image --target native with the real provider
 make -f apps/waozi/dew/Makefile cli          # build/dew-cli per-request endpoint with the real provider
 make -f apps/waozi/dew/Makefile android-provider  # build/dew-provider.apk shared installation
 make -f apps/waozi/dew/Makefile test         # check + build + fixture + native-run + web targets via Web.mk
 ```
 
-The Tao artifact is `build/dew.zx` under this app. `check` uses the checkout's TypeScript compiler and the current `./ziran check` (no legacy compiler). `fixture` exercises the controller and every ported model/pricing/referral parity rule with canned node JSON: exact balance text, thirds rounding, floors, typed amounts, USD estimates, deposit and account parsing, Play savings ties and the referral receipt followed by a separately updated node balance.
+`build` produces the Dew window image at `build/dew.zx`. `web-service` builds `endpoint.ts` into `build/dew-service.zx` and packages it with `build/dew-service.js` for the shared browser installation. The endpoint uses the same controller as the Dew window and the POSIX and Android service. `check` uses the checkout's TypeScript compiler and the current `./ziran check`. `fixture` exercises exact balance text, thirds rounding, floors, typed amounts, USD estimates, deposit and account parsing, Play savings ties and the referral receipt followed by a separately updated node balance.
 
 `native-run` builds `tests/fixture_app.tsx` with the current `./ziran build --target native` into `build/native-fixture/dew-fixture` and runs it on a private Xvfb display with the desktop environment scrubbed, checking that the UI stays alive. `web-test` builds the same fixture with `--target web` (the current pipeline emits the runtime and service providers; no Kryon frontend) and drives it with the Python CDP tests: balance, rate, address copy, typed amounts, deposit list, handoff and the referral review/accept/pagination flows, plus the standalone PWA landing on the real `site/` files.
 

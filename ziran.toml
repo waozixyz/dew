@@ -2,5 +2,5 @@
 id = "dew"
 source = "app.tsx"
 api = 1
-sequence = 3
+sequence = 4
 service = "build/dew-cli"

@@ -31,13 +31,12 @@ def main() -> None:
     if type(sequence) is not int or sequence < 1:
         sys.exit("sequence must be a positive integer")
     build = Path(args.build)
-    artifact = build / "dew.zx"
+    artifact = build / "dew-service.zx"
     service = build / "dew-service.js"
     for path in (artifact, service):
         if not path.is_file():
             sys.exit(
-                f"missing {path}: run 'make -f apps/waozi/dew/Makefile build' "
-                "and 'make -f apps/waozi/dew/Makefile web-service' first"
+                f"missing {path}: run 'make -f apps/waozi/dew/Makefile web-service' first"
             )
     imports = re.search(r"^\s*import[\s(]", service.read_text(), re.MULTILINE)
     if imports:

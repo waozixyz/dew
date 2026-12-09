@@ -5,10 +5,9 @@
 // ML-DSA-44 implementation. The exchanged protocol is the JSON operation
 // contract in dew/host.ts; in-flight requests answer pending and the app
 // polls, matching the documented host interface.
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { ml_dsa44 } from "@noble/post-quantum/ml-dsa.js";
-import { decodeHex, isHex } from "../../../../../modules/bytes/hex";
-import { digestSha256, sha256 } from "../../../../../modules/crypto/sha256";
-import { byteLength, encodeUtf8 } from "../../../../../modules/text/utf8";
 
 const ORIGIN = "https://api.waozi.xyz";
 const HUB = "https://account.waozi.xyz";
@@ -21,6 +20,7 @@ const FRIENDS_PATH = "/api/v1/friends";
 const REWARDS_PATH = "/api/v1/rewards";
 const TIMEOUT = 20000;
 const BODY_MAX = 1048576;
+const utf8 = new TextEncoder();
 
 type Reply = { state: string; code: number; body: unknown };
 type Keys = { accountId: string; publicKey: string; privateKey: string };
@@ -97,25 +97,19 @@ function keep(name: string, value: string): void {
   } catch {}
 }
 
-function publicId(publicKey: string): string | undefined {
-  if (!isHex(publicKey, 2624)) {
-    return undefined;
-  }
-  const bytes = decodeHex(publicKey);
-  if (bytes === undefined) {
-    return undefined;
-  }
-  const digest = digestSha256(bytes);
-  return digest === undefined
-    ? undefined
-    : digest.map((b) => b.toString(16).padStart(2, "0")).join("");
+function isHex(value: string, length: number): boolean {
+  return value.length === length && !/[^0-9a-f]/i.test(value);
 }
 
 // The stored document is the shared account-key-v1 recovery text, so the
 // hub handover, Entity exports and Dew all read the same file format.
 function readKeys(): Keys | undefined {
   const document = store("account.key");
-  if (!document || byteLength(document) >= 8200 || document.includes("\u0000")) {
+  if (
+    !document ||
+    utf8.encode(document).length >= 8200 ||
+    document.includes("\u0000")
+  ) {
     return undefined;
   }
   const lines = document.split("\n");
@@ -135,19 +129,15 @@ function readKeys(): Keys | undefined {
   if (!isHex(accountId, 64) || !isHex(publicKey, 2624) || !isHex(privateKey, 5120)) {
     return undefined;
   }
-  if (publicId(publicKey) !== accountId.toLowerCase()) {
+  if (bytesToHex(sha256(hexToBytes(publicKey))) !== accountId.toLowerCase()) {
     return undefined;
   }
   return { accountId: accountId.toLowerCase(), publicKey, privateKey };
 }
 
-function sign(privateKey: string, message: string): string | undefined {
-  const secret = decodeHex(privateKey);
-  if (secret === undefined) {
-    return undefined;
-  }
-  const result = ml_dsa44.sign(secret, encodeUtf8(message));
-  return result.map((b) => b.toString(16).padStart(2, "0")).join("");
+function sign(privateKey: string, message: string): string {
+  const secret = hexToBytes(privateKey);
+  return bytesToHex(ml_dsa44.sign(secret, utf8.encode(message)));
 }
 
 function profileText(): string {
@@ -220,7 +210,7 @@ export function prepare() {
   let hubReady: Promise<boolean> | undefined;
   let sequence = 0;
   const waiting = new Map<number, () => void>();
-  const flights = new Map<string, Promise<void>>();
+  const flights = new Set<string>();
   const results = new Map<string, Reply>();
   const balance = new Map<string, number>();
   const receipts = new Map<string, Reply>();
@@ -365,17 +355,18 @@ export function prepare() {
       client_id: clientId(),
       public_key: keys.publicKey
     });
-    if (byteLength(loginBody) >= 4096) {
+    const loginBytes = utf8.encode(loginBody);
+    if (loginBytes.length >= 4096) {
       return false;
     }
     const message =
       "mesh-sync-v1\nPOST\n/api/v1/sync/login\n" +
-      sha256(loginBody) +
+      bytesToHex(sha256(loginBytes)) +
       "\n" +
       nonce +
       "\n";
     const signature = sign(keys.privateKey, message);
-    if (signature === undefined || !isHex(signature, 4840)) {
+    if (!isHex(signature, 4840)) {
       return false;
     }
     const accepted = await fetchResponse(
@@ -439,7 +430,7 @@ export function prepare() {
     return keys && keys.accountId === owner.toLowerCase() ? keys : undefined;
   }
 
-  async function exchange(key: string, run: () => Promise<Reply>): Promise<Reply> {
+  function exchange(key: string, run: () => Promise<Reply>): Reply {
     const finished = results.get(key);
     if (finished !== undefined) {
       results.delete(key);
@@ -448,11 +439,11 @@ export function prepare() {
     if (flights.has(key)) {
       return pendingReply;
     }
-    const flight = run()
+    flights.add(key);
+    void run()
       .then((reply) => results.set(key, reply))
       .catch(() => results.set(key, unavailableReply))
       .finally(() => flights.delete(key));
-    flights.set(key, flight);
     return pendingReply;
   }
 

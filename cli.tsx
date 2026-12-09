@@ -1,7 +1,5 @@
 import { parseJson, print } from "ziran";
-import { service } from "ziran/host";
-import { createDewService } from "./service";
-import { hostFromCall } from "./host";
+import { callHost, DewService as requestDew } from "./endpoint";
 import { amount, fields, text } from "./model";
 
 // Dew-owned endpoint for the POSIX service registry: the registry runs this
@@ -11,13 +9,6 @@ import { amount, fields, text } from "./model";
 // output. The linked dew-host provider performs every operating-system step,
 // including reading the request. Nothing links the theme or any other UI
 // provider, so the image runs headless without a view.
-const callHost = service("dew-host");
-
-function launchData() {
-  const raw = callHost(JSON.stringify({ operation: "launch", data: null }));
-  return fields(raw === undefined ? null : parseJson(raw).value);
-}
-
 /** One request per process: surrounding whitespace, including the trailing
     newline a caller sends before EOF, is not part of the request. */
 function trimmed(value: string): string {
@@ -32,21 +23,11 @@ function trimmed(value: string): string {
   return value.slice(start, end);
 }
 
-const host = hostFromCall((operation: string, data: unknown) => {
-  const reply = callHost(JSON.stringify({ operation, data }));
-  if (reply === undefined) {
-    return null;
-  }
-  const parsed = parseJson(reply);
-  return parsed.ok ? parsed.value : null;
-});
-const core = createDewService(host, launchData());
-
 /** The installed-application entry point: the Android provider and every
     consumer of the shared installation call this export with one UTF-8
     request and read one UTF-8 JSON reply. */
 export function DewService(request: string): string {
-  return core.api(0, request);
+  return requestDew(request);
 }
 
 const raw = callHost(JSON.stringify({ operation: "stdin", data: null }));
@@ -56,7 +37,7 @@ const request = trimmed(text(answer.body));
 
 print(
   state === "done" && amount(answer.code) === 200 && request !== ""
-    ? core.api(0, request)
+    ? DewService(request)
     : state === "done" && amount(answer.code) === 413
       ? JSON.stringify({ status: "oversized" })
       : JSON.stringify({ status: "empty" })

@@ -19,7 +19,9 @@ web-fixture:
 # module bundles the real web provider; the store digest-verifies it and
 # imports it as trusted app-owned same-origin code, forwarding exactly the
 # dew-host binding to it.
-web-service: build
+web-service:
+	mkdir -p $(DEW)/build
+	./ziran build $(DEW)/endpoint.ts -o $(DEW)/build/dew-service.zx
 	node_modules/.bin/esbuild $(DEW)/host/dew-host/web.ts \
 		--bundle --format=esm --platform=browser --target=es2022 \
 		--outfile=$(DEW)/build/dew-service.js
