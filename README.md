@@ -1,6 +1,6 @@
 # Dew
 
-Dew has one installed Tao app identity, `dew`, with API `1` and local release sequence `2`. Its entry is `app.tsx`, written for the current Tao TypeScript/TSX runtime and built only with the checkout's `./ziran` pipeline. The build includes the balance, top-up and referral screens, with English, German and Spanish copy. The hosted Dew PWA presents the same screens through the same host operations. There is no legacy `.zi` or Kryon runtime anywhere in this app.
+Dew has one installed Tao app identity, `dew`, with API `1` and local installation sequence `3`. Its entry is `app.tsx`, written for the current Tao TypeScript/TSX runtime and built only with the checkout's `./ziran` pipeline. The build includes the balance, top-up and referral screens, with English, German and Spanish copy. The hosted Dew PWA presents the same screens through the same host operations. There is no legacy `.zi` or Kryon runtime anywhere in this app.
 
 ## Layout
 
