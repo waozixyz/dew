@@ -177,7 +177,7 @@ int dew_clipboard_copy(const char *value) {
 
 void zx_dew_host_prepare(ZxRuntime *r, void *platform) {
   ZxAndroidContext *context = platform;
-  if (!context || !context->env || !context->activity) {
+  if (!context || !context->env || !context->application) {
     DEW_LOG("prepare: no Android context; runtime continues without JVM seams");
     zx_dew_host_prepare_core(r, platform);
     return;
@@ -205,7 +205,7 @@ void zx_dew_host_prepare(ZxRuntime *r, void *platform) {
     if ((*env)->ExceptionCheck(env)) {
       (*env)->ExceptionClear(env);
     }
-    host = (*env)->NewObject(env, type, constructor, context->activity);
+    host = (*env)->NewObject(env, type, constructor, context->application);
   }
   (*env)->DeleteLocalRef(env, type);
   if ((*env)->ExceptionCheck(env)) {
@@ -310,7 +310,7 @@ static int boot(JNIEnv *env, jobject assets_manager, jstring directory,
           machine.program.function_count);
   zx_host_prepare(&machine);
   machine.write = write_sink;
-  ZxAndroidContext platform = {env, owner};
+  ZxAndroidContext platform = {.env = env, .application = owner};
   DEW_LOG("boot: preparing services");
   ZIRAN_PREPARE_SERVICES(&machine, &platform);
   zx_native_bind(&machine);
