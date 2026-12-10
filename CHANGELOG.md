@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Update the installed Dew app and browser service to the shared SDK generation 6 packages.
+- Update the installed Dew app and browser service to the shared SDK generation 7 packages.
 
 - Port Dew’s shared service and interface to Tao. Linux, Android and the browser resolve the current Dew installation by its API and stable application ID.
 

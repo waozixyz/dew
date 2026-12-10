@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="org.ziranlang.dew" android:versionCode="6">
+    package="org.ziranlang.dew" android:versionCode="7">
     <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="35" />
     <application android:label="Dew" android:allowBackup="false" android:extractNativeLibs="true">
         <provider android:name="com.ziran.modules.DewProvider"
