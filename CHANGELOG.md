@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Update the installed Dew app and browser service to the shared SDK generation 6 packages.
+
 - Port Dew’s shared service and interface to Tao. Linux, Android and the browser resolve the current Dew installation by its API and stable application ID.
 
 - Run signed referral browser integration against the native Mesh server with a disposable database.
