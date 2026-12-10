@@ -46,9 +46,11 @@ public final class DewProvider extends ContentProvider {
         }
         Context context = getContext();
         // ContentProvider.call leaves authorization to the provider.
-        if (context == null || (!"api".equals(argument)
-            && context.getPackageManager().checkSignatures(Binder.getCallingUid(),
-                   Process.myUid()) != PackageManager.SIGNATURE_MATCH)) {
+        if (context == null
+            || (!"api".equals(argument)
+                && context.getPackageManager().checkSignatures(
+                       Binder.getCallingUid(), Process.myUid())
+                    != PackageManager.SIGNATURE_MATCH)) {
             return null;
         }
         String reply;
