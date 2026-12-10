@@ -21,7 +21,7 @@ def main():
         sys.exit(
             "the linked image binds dew-host but its browser provider is missing; "
             "apps/waozi/dew must provide host/dew-host/service.json with a web "
-            "provider through ZIRAN_SERVICE_PATH"
+            "provider declared in ziran.toml"
         )
     for path in site.iterdir():
         if path.is_file():

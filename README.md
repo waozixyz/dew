@@ -54,7 +54,7 @@ Network and claim replies use `{state,code,body}` with a parsed JSON body. `pend
 
 ### `dew-host` provider contract
 
-The app owns its provider under `host/dew-host/`. `service.json` selects the native initializer or browser module, resolved through `ZIRAN_SERVICE_PATH=apps/waozi/dew/host`. The Linux provider uses libcurl, OpenSSL ML-DSA-44 signing and account documents under `$XDG_DATA_HOME/ziran/dew-host/`. `platform.h` defines the URL, clipboard and HTTP operations that each native platform supplies. The browser provider exports `prepare()`, which returns `{call, dispose}`. Its `call` accepts the JSON request and returns a JSON reply. The browser provider uses `fetch` for network requests and the pinned Noble implementation for ML-DSA-44 account signatures.
+The app owns its provider under `host/dew-host/`. `service.json` selects the native initializer or browser module, declared as `dew-host` in the `[services]` table in `ziran.toml`. The Linux provider uses libcurl, OpenSSL ML-DSA-44 signing and account documents under `$XDG_DATA_HOME/ziran/dew-host/`. `platform.h` defines the URL, clipboard and HTTP operations that each native platform supplies. The browser provider exports `prepare()`, which returns `{call, dispose}`. Its `call` accepts the JSON request and returns a JSON reply. The browser provider uses `fetch` for network requests and the pinned Noble implementation for ML-DSA-44 account signatures.
 
 ### Android provider
 
@@ -68,7 +68,7 @@ The node supplies the conversion rate and confirmation requirement. Other-coin p
 
 ## Local build and verification
 
-Run from the Tao checkout root (`/mnt/storage/Projects/ziran`).
+Run `ziran install` in the Dew directory before building. Run `ziran update` there to refresh the package lock. Run the following commands from the Tao checkout root.
 
 ```sh
 make -f apps/waozi/dew/Makefile check        # tsc + ./ziran check app, fixture, consumer

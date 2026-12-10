@@ -16,11 +16,6 @@ ifneq ($(strip $(CURL_PKGCONFIG)),)
 export PKG_CONFIG_PATH := $(subst $(space),:,$(strip $(CURL_PKGCONFIG))):$(PKG_CONFIG_PATH)
 endif
 
-# Host providers for this application resolve through the explicit service
-# path only; descriptor-less bindings keep resolving through the shared
-# installed-application registry.
-export ZIRAN_SERVICE_PATH := $(realpath $(DEW)/host)
-
 .PHONY: check build fixture native native-run app-native cli android-provider test
 
 check:

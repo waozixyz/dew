@@ -4,7 +4,7 @@
    clipboard writes and URL handoffs through the platform seams in
    platform.h. The exchanged protocol is the JSON operation contract in
    dew/host.ts. */
-#include "../../../../../modules/host/services.h"
+#include "host/services.h"
 #include "zx/json.h"
 #include "platform.h"
 #ifndef __ANDROID__

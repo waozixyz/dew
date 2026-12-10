@@ -4,3 +4,10 @@ source = "app.tsx"
 api = 1
 sequence = 4
 service = "build/dew-cli"
+
+[dependencies]
+"ziran/host" = "latest"
+"ziran/mui" = "latest"
+
+[services]
+dew-host = "host/dew-host"

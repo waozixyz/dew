@@ -1,5 +1,5 @@
 import { parseJson } from "ziran";
-import { service } from "ziran/host";
+import { service } from "ziran";
 import { createDewView } from "./ui";
 import { hostFromCall } from "./host";
 import { fields } from "./model";

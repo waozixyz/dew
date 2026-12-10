@@ -3,8 +3,7 @@ DEW := apps/waozi/dew
 
 .PHONY: web web-fixture web-service web-test
 
-# The installed PWA. The web provider resolves through the app-owned
-# host/dew-host descriptor on ZIRAN_SERVICE_PATH, which this Makefile sets.
+# The installed PWA uses the app-owned provider declared in ziran.toml.
 web:
 	mkdir -p $(DEW)/build
 	./ziran build $(DEW)/app.tsx --target web -o $(DEW)/build/web
