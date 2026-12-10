@@ -13,11 +13,10 @@ def main():
     target = Path(args.build).resolve()
     dew = Path(__file__).resolve().parents[1]
     site = dew / "site"
-    for name in ["app.zx", "main.js", "runtime.js", "format.js"]:
+    for name in ["index-web.zx", "index.js", "index-runtime.js", "index-format.js"]:
         if not (target / name).is_file():
             sys.exit(f"missing {name} in {target}: build with ./ziran build --target web first")
-    providers = [path.name for path in sorted(target.glob("service-*.js"))]
-    if "service-dew-host.js" not in providers:
+    if not (target / "index-service-dew-host.js").is_file():
         sys.exit(
             "the linked image binds dew-host but its browser provider is missing; "
             "apps/waozi/dew must provide host/dew-host/service.json with a web "

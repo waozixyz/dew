@@ -101,8 +101,8 @@ def main():
     parser.add_argument('--screenshot', nargs='?', default='/var/tmp/dew-web-fixture.png')
     args = parser.parse_args()
     site = Path(args.site).resolve()
-    if not (site / 'main.js').is_file():
-        sys.exit(f'missing {site / "main.js"}: run make -f apps/waozi/dew/Makefile web-fixture first')
+    if not (site / 'index.js').is_file():
+        sys.exit(f'missing {site / "index.js"}: run make -f apps/waozi/dew/Makefile web-fixture first')
     with local_site(site) as origin, Browser() as browser:
         payments(browser, origin, args.screenshot)
         referrals(browser, origin)

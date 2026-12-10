@@ -3,9 +3,12 @@ package com.ziran.modules;
 import android.content.ContentProvider;
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.Binder;
 import android.os.Bundle;
+import android.os.Process;
 
 /**
    The shared Dew installation on Android: one exported provider per stable
@@ -36,13 +39,16 @@ public final class DewProvider extends ContentProvider {
            content tool sends a Long on some platforms, and reading it as
            int alone answers 0 and silently rejects every request. */
         Object requested = extras == null ? null : extras.get("api");
-        int api = requested instanceof Number ? ((Number) requested).intValue() : 0;
         if (!METHOD.equals(method) || extras == null
-            || !ID.equals(extras.getString("id")) || api != API || argument == null) {
+            || !ID.equals(extras.getString("id")) || !(requested instanceof Number)
+            || ((Number) requested).doubleValue() != API || argument == null) {
             return null;
         }
         Context context = getContext();
-        if (context == null) {
+        // ContentProvider.call leaves authorization to the provider.
+        if (context == null || (!"api".equals(argument)
+            && context.getPackageManager().checkSignatures(Binder.getCallingUid(),
+                   Process.myUid()) != PackageManager.SIGNATURE_MATCH)) {
             return null;
         }
         String reply;

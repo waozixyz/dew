@@ -6,12 +6,12 @@ DEW := apps/waozi/dew
 # The installed PWA uses the app-owned provider declared in ziran.toml.
 web:
 	mkdir -p $(DEW)/build
-	./ziran build $(DEW)/app.tsx --target web -o $(DEW)/build/web
+	./ziran build $(DEW)/app.tsx --target web -o $(DEW)/build/web/index
 	python3 $(DEW)/web/assemble.py $(DEW)/build/web
 
 web-fixture:
 	mkdir -p $(DEW)/build
-	./ziran build $(DEW)/tests/fixture_app.tsx --target web -o $(DEW)/build/web-fixture
+	./ziran build $(DEW)/tests/fixture_app.tsx --target web -o $(DEW)/build/web-fixture/index
 
 # The browser installed-application provider: the app-owned same-origin
 # bridge of the shared Dew installation. One fully self-contained ESM

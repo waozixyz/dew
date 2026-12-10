@@ -2,7 +2,9 @@
 
 ## [Unreleased]
 
-- Update the installed Dew app and browser service to the shared SDK generation 7 packages.
+- Update the installed Dew app and browser service to the shared SDK generation 10 packages.
+
+- Require the Dew provider's app-signing identity for Android account and service requests.
 
 - Port Dew’s shared service and interface to Tao. Linux, Android and the browser resolve the current Dew installation by its API and stable application ID.
 

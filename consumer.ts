@@ -1,11 +1,9 @@
 import { parseJson } from "ziran";
-import { service } from "ziran";
-
-const installedDew = service("dew");
+import { requestInstalledApp } from "ziran/app/installed";
 
 /** Send an API 1 command to the one installed Dew instance. */
 export function requestDew(command: string): unknown {
-  const reply = installedDew(command);
+  const reply = requestInstalledApp("dew", 1, command);
   if (reply === undefined) {
     return undefined;
   }

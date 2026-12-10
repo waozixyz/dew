@@ -14,7 +14,7 @@ Dew has one installed Tao app identity, `dew`, with API `1`. `ziran.toml` declar
 
 ## Installed service
 
-Dependent apps call the running installation through the generic installed app request (`service("dew")` from `ziran/host`, or `requestDew` from `consumer.ts`, which is a thin wrapper). The runtime binds it to the installed `DewService(request: string): string` and presents the same running instance for navigation commands; a pure installed service image answers only through the `dew-cli` endpoint declared in `ziran.toml`, which links the real provider per request. Treat an unavailable service as unavailable. The host installs a single current Dew artifact and resolves consumers by app ID and API instead of bundling Dew in every app.
+Dependent apps call `requestInstalledApp("dew", 1, request)` from `ziran/app/installed`. The `requestDew` wrapper in `consumer.ts` also parses the JSON reply. The host resolves one current Dew installation by app ID and API and calls its `DewService(request: string): string` export. On Linux the `dew-cli` endpoint declared in `ziran.toml` links the real provider for each request. Consumers treat an undefined reply as unavailable.
 
 | Request | Result |
 | --- | --- |
@@ -59,6 +59,10 @@ The app owns its provider under `host/dew-host/`. `service.json` selects the nat
 ### Android provider
 
 `make -f apps/waozi/dew/Makefile android-provider` builds `build/dew-provider.apk` from the same `cli.tsx` image: package `org.ziranlang.dew`, one exported `ContentProvider` (`com.ziran.modules.DewProvider`) with authority `org.ziranlang.installedapp.dew` and meta-data `org.ziranlang.installed-api` `1`, exactly the contract in `modules/app/README.md`. The descriptor's `android` block compiles `native.c` unchanged together with `android.c`, which overrides the platform seams with the JVM: HTTPS through the system certificate store (`DewHost.http`), `ACTION_VIEW` handoffs (`DewHost.open`) and system clipboard writes (`DewHost.copy`). ML-DSA-44 signing, storage and all business steps stay in the shared C implementation; the provider bootstraps the headless runtime from `assets/app.zx`, sets `XDG_DATA_HOME` to its files directory and serves one `DewService` request per IPC call under the same identity check (`id` string extra, `api` numeric extra read as any integer-valued number — the adb `content` tool parcels a Long on some platforms — and the `reply` Bundle key). A seam the platform cannot answer answers `unavailable`, never a fabricated success.
+
+The Android identity probe is public. Subsequent requests require the caller's
+application signing identity to match Dew, using the same Binder caller check
+as the Tao installed-app provider.
 
 ### `dew-cli` per-request endpoint
 

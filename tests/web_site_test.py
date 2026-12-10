@@ -20,7 +20,7 @@ def prepare_site(source):
     for path in source.iterdir():
         if path.is_file():
             shutil.copyfile(path, work / path.name)
-    (work / 'main.js').write_text('// Site shell fixture: the checked app is not part of this build.\nexport {}\n')
+    (work / 'index.js').write_text('// Site shell fixture: the checked app is not part of this build.\nexport {}\n')
     return work
 
 
