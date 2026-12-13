@@ -127,6 +127,11 @@
       watch();
     })();
   </script>
-  <script type="module">import("/index.js").catch(function () { if (window.DewLoadFailed) DewLoadFailed(); });</script>
+  <script type="module">
+    import("/index.js").catch(function (error) {
+      console.error('Dew startup failed', error);
+      window.DewLoadFailed();
+    });
+  </script>
 </body>
 </html>
