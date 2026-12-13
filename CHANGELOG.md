@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Show the Monero and other-coin payment cards after sign-in or through a top-up link. A signed-out visitor sees the price and one sign-in prompt, without repeated text.
+
 - Give Dew its own look: a blue header with your balance, Material cards, buttons and fields, a clear amount picker and matching light and dark colors.
 
 - Keep `/invite` and `/referrals` on the referral screen when opened directly on Cloudflare Pages.

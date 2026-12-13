@@ -333,6 +333,9 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
         ? Math.max(100, dewAtLeast(10000000000, rate))
         : 100;
     const confirmed = funding ? funding.confirmations : 0;
+    // Paying needs an address: your own after sign-in, or a top-up link's.
+    const paying =
+      reference !== "" || (current !== undefined && current.balance.connected);
     return (
       <div className="dew-sections">
         {reference !== "" && funding && (
@@ -342,7 +345,6 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
         )}
         <section className="mui-card mui-card-outlined dew-card">
           <h2 className="mui-h6">{copy.how_much}</h2>
-          <p className="dew-note">{copy.choose_amount}</p>
           <div className="dew-packs">
             {[100, 500, 1000, 5000].map((size) => (
               <button
@@ -388,111 +390,111 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
             {dollars !== "" && " · " + fill(copy.about, dollars)}
           </p>
         </section>
-        <section className="mui-card mui-card-outlined dew-card">
-          <h2 className="mui-h6">{copy.pay_monero}</h2>
-          <p className="dew-note">{copy.any_amount}</p>
-          {intent ? (
-            <div>
-              <p className="dew-address">{intent.address}</p>
-              <div className="dew-actions">
-                <button
-                  className="mui-filled"
-                  onClick={() => {
-                    host.transfer.copy(intent.address);
-                    copied.value = true;
-                  }}
-                >
-                  {copied.value ? copy.copied : copy.copy_address}
-                </button>
-                <button
-                  className="mui-outlined"
-                  onClick={() => host.transfer.open(intent.monero)}
-                >
-                  {words.wallet}
-                </button>
+        {paying && (
+          <section className="mui-card mui-card-outlined dew-card">
+            <h2 className="mui-h6">{copy.pay_monero}</h2>
+            <p className="dew-note">{copy.any_amount}</p>
+            {intent ? (
+              <div>
+                <p className="dew-address">{intent.address}</p>
+                <div className="dew-actions">
+                  <button
+                    className="mui-filled"
+                    onClick={() => {
+                      host.transfer.copy(intent.address);
+                      copied.value = true;
+                    }}
+                  >
+                    {copied.value ? copy.copied : copy.copy_address}
+                  </button>
+                  <button
+                    className="mui-outlined"
+                    onClick={() => host.transfer.open(intent.monero)}
+                  >
+                    {words.wallet}
+                  </button>
+                </div>
+                <p className="dew-note">
+                  {fill(copy.confirmations, String(confirmed), String(confirmed * 2))}
+                </p>
               </div>
-              <p className="dew-note">
-                {fill(copy.confirmations, String(confirmed), String(confirmed * 2))}
+            ) : (
+              <p>
+                {current && current.addressState === "failed"
+                  ? copy.address_retry
+                  : copy.address_loading}
               </p>
-            </div>
-          ) : (
-            <p>
-              {current && current.addressState === "failed"
-                ? copy.address_retry
-                : reference !== "" || (current && current.balance.connected)
-                  ? copy.address_loading
-                  : copy.sign_in_address}
-            </p>
-          )}
-          {current && current.addressState === "failed" && (
-            <div className="dew-actions">
-              <button className="mui-outlined" onClick={dew.retry}>
-                {copy.retry_now}
-              </button>
-            </div>
-          )}
-          {current && current.deposits && current.deposits.length > 0 && (
-            <div>
-              <h3 className="mui-subtitle2">{copy.activity}</h3>
-              <ul className="dew-list">
-                {current.deposits.map((deposit, index) => {
-                  const size = DewFormat(deposit.atomic, Piconero, "XMR");
-                  const message =
-                    deposit.status === "credited"
-                      ? fill(copy.deposit_credited, size, DewFormat(deposit.units))
-                      : deposit.status === "confirmed"
-                        ? fill(copy.deposit_confirmed, size)
-                        : deposit.status === "below_minimum"
-                          ? fill(copy.deposit_below, size)
-                          : deposit.status === "double_spend"
-                            ? fill(copy.deposit_double, size)
-                            : fill(
-                                copy.deposit_confirming,
-                                size,
-                                String(deposit.confirmations),
-                                String(confirmed)
-                              );
-                  return (
-                    <li key={String(index)}>
-                      {deposit.day} {message}
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          )}
-        </section>
-        <section className="mui-card mui-card-outlined dew-card">
-          <h2 className="mui-h6">{copy.other_coin}</h2>
-          <p className="dew-note">{copy.other_coin_body}</p>
-          {intent && intent.trocador ? (
-            <div>
+            )}
+            {current && current.addressState === "failed" && (
               <div className="dew-actions">
-                <button
-                  className="mui-filled mui-secondary"
-                  onClick={() => host.transfer.open(intent.trocador)}
-                >
-                  {fill(copy.pay_other, String(dewAmount))}
+                <button className="mui-outlined" onClick={dew.retry}>
+                  {copy.retry_now}
                 </button>
               </div>
-              <p className="dew-note">{fill(copy.fee, String(dewAmount))}</p>
-            </div>
-          ) : (
-            <p>
-              {!funding
-                ? reference || (current && current.balance.connected)
+            )}
+            {current && current.deposits && current.deposits.length > 0 && (
+              <div>
+                <h3 className="mui-subtitle2">{copy.activity}</h3>
+                <ul className="dew-list">
+                  {current.deposits.map((deposit, index) => {
+                    const size = DewFormat(deposit.atomic, Piconero, "XMR");
+                    const message =
+                      deposit.status === "credited"
+                        ? fill(copy.deposit_credited, size, DewFormat(deposit.units))
+                        : deposit.status === "confirmed"
+                          ? fill(copy.deposit_confirmed, size)
+                          : deposit.status === "below_minimum"
+                            ? fill(copy.deposit_below, size)
+                            : deposit.status === "double_spend"
+                              ? fill(copy.deposit_double, size)
+                              : fill(
+                                  copy.deposit_confirming,
+                                  size,
+                                  String(deposit.confirmations),
+                                  String(confirmed)
+                                );
+                    return (
+                      <li key={String(index)}>
+                        {deposit.day} {message}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
+          </section>
+        )}
+        {paying && (
+          <section className="mui-card mui-card-outlined dew-card">
+            <h2 className="mui-h6">{copy.other_coin}</h2>
+            <p className="dew-note">{copy.other_coin_body}</p>
+            {intent && intent.trocador ? (
+              <div>
+                <div className="dew-actions">
+                  <button
+                    className="mui-filled mui-secondary"
+                    onClick={() => host.transfer.open(intent.trocador)}
+                  >
+                    {fill(copy.pay_other, String(dewAmount))}
+                  </button>
+                </div>
+                <p className="dew-note">{fill(copy.fee, String(dewAmount))}</p>
+              </div>
+            ) : (
+              <p>
+                {!funding
                   ? current && current.addressState === "failed"
                     ? copy.address_retry
                     : copy.address_loading
-                  : copy.sign_in_first
-                : fill(
-                    copy.minimum,
-                    String(minimum),
-                    DewFormat(10000000000, Piconero, "XMR")
-                  )}
-            </p>
-          )}
-        </section>
+                  : fill(
+                      copy.minimum,
+                      String(minimum),
+                      DewFormat(10000000000, Piconero, "XMR")
+                    )}
+              </p>
+            )}
+          </section>
+        )}
       </div>
     );
   }
@@ -538,7 +540,9 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
             ) : undefined}
             <div className="dew-actions">
               <button
-                className="mui-filled dew-hero-main"
+                className={
+                  "mui-filled dew-hero-main" + (linked.connected ? "" : " mui-large")
+                }
                 onClick={() => {
                   if (current && linked.connected) {
                     host.account.openProfile(current.profile.accountID);
@@ -584,7 +588,6 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
                 </ul>
               </section>
             )}
-          <p className="dew-footer">{copy.footer}</p>
         </div>
       </main>
     );

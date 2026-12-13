@@ -9,7 +9,7 @@ const english = {
   profile: "Profile",
   referrals: "My referrals · accept an invitation",
   back: "Back",
-  sign_in_title: "Sign in with your profile to see your Dew and top it up.",
+  sign_in_title: "Sign in with your profile to see your Dew.",
   sign_in_hint:
     "Use the same profile as in Inner Breeze, Arcade or Shovey: link this browser from the app, or import your key.",
   balance: "Your balance",
@@ -30,7 +30,6 @@ const english = {
   about: "about %1",
   pay_monero: "Pay with Monero",
   any_amount: "Any amount works. You get Dew for exactly the Monero that arrives.",
-  sign_in_address: "Sign in to see your own Monero address.",
   address_retry: "The address could not be loaded yet. Trying again…",
   address_loading: "Getting the address…",
   copy_address: "Copy address",
@@ -46,12 +45,9 @@ const english = {
   other_coin_body:
     "Bitcoin, Ethereum, Litecoin, USDT and hundreds more. Trocador swaps the coin to Monero and sends it to the Dew address.",
   pay_other: "Buy %1 Dew with another coin",
-  sign_in_first: "Sign in first, so Trocador sends to your own address.",
   minimum: "Other coins need at least %1 Dew (%2). Monero takes any amount.",
   opens: "Opens trocador.app in a new tab.",
-  fee: "Opens trocador.app in a new tab. Trocador adds its swap fee to what you pay, so %1 Dew arrive; whatever Monero arrives becomes Dew.",
-  footer:
-    "Dew works in every Waozi app: unlock practices and storage in Inner Breeze, dress up your worm in Apfelwurm and earn it in Shovey."
+  fee: "Opens trocador.app in a new tab. Trocador adds its swap fee to what you pay, so %1 Dew arrive; whatever Monero arrives becomes Dew."
 };
 const german = {
   language: "de",
@@ -61,8 +57,7 @@ const german = {
   profile: "Profil",
   referrals: "Meine Empfehlungen · Einladung annehmen",
   back: "Zurück",
-  sign_in_title:
-    "Melde dich mit deinem Profil an, um dein Dew zu sehen und aufzuladen.",
+  sign_in_title: "Melde dich mit deinem Profil an, um dein Dew zu sehen.",
   sign_in_hint:
     "Nutze dasselbe Profil wie in Inner Breeze, Arcade oder Shovey: Verknüpfe diesen Browser in der App oder importiere deinen Schlüssel.",
   balance: "Dein Guthaben",
@@ -86,7 +81,6 @@ const german = {
   pay_monero: "Mit Monero bezahlen",
   any_amount:
     "Jeder Betrag funktioniert. Du bekommst Dew für genau das Monero, das ankommt.",
-  sign_in_address: "Melde dich an, um deine eigene Monero-Adresse zu sehen.",
   address_retry: "Die Adresse konnte noch nicht geladen werden. Neuer Versuch …",
   address_loading: "Adresse wird geladen …",
   copy_address: "Adresse kopieren",
@@ -102,12 +96,9 @@ const german = {
   other_coin_body:
     "Bitcoin, Ethereum, Litecoin, USDT und Hunderte mehr. Trocador tauscht den Coin in Monero und schickt es an die Dew-Adresse.",
   pay_other: "%1 Dew mit anderem Coin kaufen",
-  sign_in_first: "Melde dich zuerst an, damit Trocador an deine eigene Adresse sendet.",
   minimum: "Andere Coins brauchen mindestens %1 Dew (%2). Monero nimmt jeden Betrag.",
   opens: "Öffnet trocador.app in einem neuen Tab.",
-  fee: "Öffnet trocador.app in einem neuen Tab. Trocador schlägt seine Tauschgebühr auf deinen Betrag auf, damit %1 Dew ankommen; jedes ankommende Monero wird zu Dew.",
-  footer:
-    "Dew funktioniert in jeder Waozi-App: Schalte Übungen und Speicher in Inner Breeze frei, kleide deinen Wurm in Apfelwurm ein und verdiene es in Shovey."
+  fee: "Öffnet trocador.app in einem neuen Tab. Trocador schlägt seine Tauschgebühr auf deinen Betrag auf, damit %1 Dew ankommen; jedes ankommende Monero wird zu Dew."
 };
 const spanish = {
   language: "es",
@@ -117,7 +108,7 @@ const spanish = {
   profile: "Perfil",
   referrals: "Mis referidos · aceptar una invitación",
   back: "Atrás",
-  sign_in_title: "Inicia sesión con tu perfil para ver tu Dew y recargarlo.",
+  sign_in_title: "Inicia sesión con tu perfil para ver tu Dew.",
   sign_in_hint:
     "Usa el mismo perfil que en Inner Breeze, Arcade o Shovey: vincula este navegador desde la app o importa tu clave.",
   balance: "Tu saldo",
@@ -139,7 +130,6 @@ const spanish = {
   pay_monero: "Pagar con Monero",
   any_amount:
     "Funciona cualquier cantidad. Recibes Dew por exactamente el Monero que llega.",
-  sign_in_address: "Inicia sesión para ver tu propia dirección de Monero.",
   address_retry: "La dirección aún no se pudo cargar. Reintentando…",
   address_loading: "Obteniendo la dirección…",
   copy_address: "Copiar dirección",
@@ -156,13 +146,10 @@ const spanish = {
   other_coin_body:
     "Bitcoin, Ethereum, Litecoin, USDT y cientos más. Trocador cambia la moneda a Monero y la envía a la dirección de Dew.",
   pay_other: "Comprar %1 Dew con otra moneda",
-  sign_in_first: "Inicia sesión primero para que Trocador envíe a tu propia dirección.",
   minimum:
     "Otras monedas necesitan al menos %1 Dew (%2). Monero acepta cualquier cantidad.",
   opens: "Abre trocador.app en una pestaña nueva.",
-  fee: "Abre trocador.app en una pestaña nueva. Trocador suma su comisión de cambio a lo que pagas, así llegan %1 Dew; todo Monero que llegue se convierte en Dew.",
-  footer:
-    "Dew funciona en todas las apps de Waozi: desbloquea prácticas y almacenamiento en Inner Breeze, viste a tu gusano en Apfelwurm y gánalo en Shovey."
+  fee: "Abre trocador.app en una pestaña nueva. Trocador suma su comisión de cambio a lo que pagas, así llegan %1 Dew; todo Monero que llegue se convierte en Dew."
 };
 
 export function topupCopy(language: string) {

@@ -109,14 +109,10 @@
 .dew-card p {
   margin: 8px 0;
 }
-.dew-note,
-.dew-footer {
+.dew-note {
   color: var(--mui-text-secondary);
   font-size: 14px;
   line-height: 1.5;
-}
-.dew-footer {
-  margin: 20px 4px 0;
 }
 .dew-actions {
   display: flex;
