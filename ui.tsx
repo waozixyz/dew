@@ -21,7 +21,36 @@ import {
 } from "./model";
 import { ReferralReceipt } from "./referral";
 import { referralCopy } from "./referral-copy";
+import "ziran/mui/palette.css";
+import "ziran/mui/foundation.css";
+import "ziran/mui/typography.css";
+import "ziran/mui/controls.css";
+import "ziran/mui/surfaces.css";
+import "ziran/mui/platform.css";
 import "./dew.css";
+
+// Dew's own surfaces for each scheme. The header keeps its colors in both.
+const LIGHT = {
+  window: "#f1f7fa",
+  tokens:
+    "--mui-background:#f1f7fa;--mui-surface:#ffffff;--mui-surface-container:#eaf3f7;" +
+    "--mui-text:#0f2630;--mui-text-secondary:#48626d;" +
+    "--mui-divider:#d3e2e9;--mui-outline:#b9cfd9;" +
+    "--mui-field:#ffffff;--mui-field-text:#0f2630;"
+};
+const DARK = {
+  window: "#0b161b",
+  tokens:
+    "--mui-background:#0b161b;--mui-surface:#12242c;--mui-surface-container:#1a323c;" +
+    "--mui-text:#e8f3f7;--mui-text-secondary:#a7c2cc;" +
+    "--mui-divider:#27434f;--mui-outline:#3b5b68;" +
+    "--mui-field:#0f1f26;--mui-field-text:#e8f3f7;" +
+    "--mui-primary-main:#5cc8e6;--mui-primary-contrast:#06222c;" +
+    "--mui-primary-hover:#7ad5ee;--mui-primary-pressed:#93def2;" +
+    "--mui-primary-container:#12465a;--mui-primary-on-container:#d3f1fb;" +
+    "--mui-secondary-main:#4fd1c1;--mui-secondary-contrast:#052a26;" +
+    "--mui-secondary-hover:#6fdccf;--mui-secondary-pressed:#8be5da;"
+};
 
 /**
  * One shared Dew view: the controller, the referral dashboard and the payment
@@ -31,7 +60,13 @@ import "./dew.css";
 export function createDewView(host: DewHost, launch: DewLaunch) {
   const core = createDewService(host, launch);
   const dew = core.dew;
-  const appearance = systemTheme();
+  // Dew blue on the system's light or dark scheme, with rounder surfaces.
+  const appearance = systemTheme({
+    palette: { primary: "#0f7a9e", secondary: "#147d72" },
+    radius: 12,
+    buttonRadius: 24
+  });
+  const scheme = () => (appearance.className().includes("mui-dark") ? DARK : LIGHT);
   const hint = core.hint;
   const reference = core.reference;
   const language = signal(text(fields(launch.query).lang) || "en");
@@ -120,16 +155,11 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
     review.value = undefined;
   }
 
-  function DewBalanceDisplay(props: { balance: Balance; label: string }) {
-    const known = props.balance.connected && props.balance.units >= 0;
+  function Status(props: { children: unknown }) {
     return (
-      <section className="dew-card">
-        <h2>{props.label}</h2>
-        <strong className="dew-balance">
-          {balanceText(props.balance)}
-          {known ? " Dew" : ""}
-        </strong>
-      </section>
+      <p className="mui-alert mui-info dew-status" role="status">
+        {props.children}
+      </p>
     );
   }
 
@@ -152,16 +182,26 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
     const funded = view.value ? view.value.fundingAllowed : hint.fundingAllowed;
     const bound = invite !== "" && text(summary.referrer_id) !== "";
     return (
-      <section className="dew-card">
-        <h2>{words.title}</h2>
+      <section className="mui-card mui-card-outlined dew-card">
+        <h2 className="mui-h6">{words.title}</h2>
         {!funded && <p>{words.restricted}</p>}
         {invite !== "" && (
-          <div>
-            <p>{invite}</p>
-            <button onClick={() => host.transfer.copy(invite)}>{words.share}</button>
-            <p>{fill(words.accepted, String(amount(summary.accepted_count)))}</p>
-            <p>{fill(words.earned, DewFormat(amount(summary.earned_units)))}</p>
-            <ul>
+          <div className="dew-stack">
+            <p className="dew-address">{invite}</p>
+            <div className="dew-actions">
+              <button className="mui-filled" onClick={() => host.transfer.copy(invite)}>
+                {words.share}
+              </button>
+            </div>
+            <div className="dew-facts">
+              <span className="mui-chip">
+                {fill(words.accepted, String(amount(summary.accepted_count)))}
+              </span>
+              <span className="mui-chip mui-primary">
+                {fill(words.earned, DewFormat(amount(summary.earned_units)))}
+              </span>
+            </div>
+            <ul className="dew-list">
               {people.map((item, index) => {
                 const person = fields(item);
                 const id = text(person.account_id);
@@ -173,22 +213,27 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
               })}
             </ul>
             {text(page.next_cursor) !== "" && (
-              <button
-                onClick={() => {
-                  cursor.value = text(page.next_cursor);
-                  dashboardAt = 0;
-                }}
-              >
-                {words.next}
-              </button>
+              <div className="dew-actions">
+                <button
+                  className="mui-text"
+                  onClick={() => {
+                    cursor.value = text(page.next_cursor);
+                    dashboardAt = 0;
+                  }}
+                >
+                  {words.next}
+                </button>
+              </div>
             )}
           </div>
         )}
         {bound ? (
           <p>{words.bound}</p>
         ) : (
-          <div>
-            <label htmlFor="dew-invite-code">{words.code}</label>
+          <div className="dew-form">
+            <label className="mui-form-label" htmlFor="dew-invite-code">
+              {words.code}
+            </label>
             <input
               id="dew-invite-code"
               type="text"
@@ -198,41 +243,53 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
                 review.value = undefined;
               }}
             />
-            {!props.connected && <p>{words.terms}</p>}
+            {!props.connected && <p className="dew-note">{words.terms}</p>}
             {props.connected && !confirmed && (
-              <button
-                disabled={manual.value === "" || result.status === "pending"}
-                onClick={() => {
-                  review.value = dew.reviewReferral(manual.value, hint);
-                }}
-              >
-                {words.review}
-              </button>
+              <div className="dew-actions">
+                <button
+                  className="mui-filled"
+                  disabled={manual.value === "" || result.status === "pending"}
+                  onClick={() => {
+                    review.value = dew.reviewReferral(manual.value, hint);
+                  }}
+                >
+                  {words.review}
+                </button>
+              </div>
             )}
             {confirmed && (
               <div>
                 <p>
                   {words.code} · {confirmed.code}
                 </p>
-                <p>{words.terms}</p>
-                <button onClick={submitReferral}>{words.accept}</button>
-                <button
-                  onClick={() => {
-                    review.value = undefined;
-                  }}
-                >
-                  {copy.back}
-                </button>
+                <p className="dew-note">{words.terms}</p>
+                <div className="dew-actions">
+                  <button className="mui-filled" onClick={submitReferral}>
+                    {words.accept}
+                  </button>
+                  <button
+                    className="mui-text"
+                    onClick={() => {
+                      review.value = undefined;
+                    }}
+                  >
+                    {copy.back}
+                  </button>
+                </div>
               </div>
             )}
           </div>
         )}
         {result.receiptID !== "" ? (
-          <p role="status">{fill(words.received, DewFormat(result.welcomeUnits))}</p>
+          <p className="mui-alert mui-success dew-status" role="status">
+            {fill(words.received, DewFormat(result.welcomeUnits))}
+          </p>
         ) : result.status === "pending" ? (
-          <p role="status">{words.pending}</p>
+          <Status>{words.pending}</Status>
         ) : result.status !== "" ? (
-          <p role="status">{words.failed}</p>
+          <p className="mui-alert mui-error dew-status" role="status">
+            {words.failed}
+          </p>
         ) : undefined}
       </section>
     );
@@ -244,7 +301,11 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
     const words = referralCopy(language.value);
     const funding = current ? current.funding : undefined;
     if (current && current.addressState === "invalid") {
-      return <p role="status">{copy.account_invalid}</p>;
+      return (
+        <p className="mui-alert mui-error dew-status" role="status">
+          {copy.account_invalid}
+        </p>
+      );
     }
     const rate = funding
       ? funding.rate
@@ -273,18 +334,21 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
         : 100;
     const confirmed = funding ? funding.confirmations : 0;
     return (
-      <div>
+      <div className="dew-sections">
         {reference !== "" && funding && (
-          <p>
+          <Status>
             {fill(copy.guest_for, funding.alias || funding.account)} {copy.guest_hint}
-          </p>
+          </Status>
         )}
-        <section className="dew-card">
-          <h2>{copy.how_much}</h2>
-          <p>{copy.choose_amount}</p>
-          <div className="dew-actions">
+        <section className="mui-card mui-card-outlined dew-card">
+          <h2 className="mui-h6">{copy.how_much}</h2>
+          <p className="dew-note">{copy.choose_amount}</p>
+          <div className="dew-packs">
             {[100, 500, 1000, 5000].map((size) => (
               <button
+                className={
+                  selected.value === String(size) ? "mui-filled" : "mui-outlined"
+                }
                 aria-pressed={selected.value === String(size)}
                 key={String(size)}
                 onClick={() => {
@@ -295,17 +359,21 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
               </button>
             ))}
           </div>
-          <label htmlFor="dew-amount">{copy.other_amount}</label>
-          <input
-            id="dew-amount"
-            type="text"
-            inputMode="numeric"
-            value={selected.value}
-            onInput={(value) => {
-              selected.value = value;
-            }}
-          />
-          <p>
+          <div className="dew-form">
+            <label className="mui-form-label" htmlFor="dew-amount">
+              {copy.other_amount}
+            </label>
+            <input
+              id="dew-amount"
+              type="text"
+              inputMode="numeric"
+              value={selected.value}
+              onInput={(value) => {
+                selected.value = value;
+              }}
+            />
+          </div>
+          <p className="dew-quote">
             {!rate
               ? current && current.rateFailed
                 ? fill(copy.node_retry, "10")
@@ -320,24 +388,30 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
             {dollars !== "" && " · " + fill(copy.about, dollars)}
           </p>
         </section>
-        <section className="dew-card">
-          <h2>{copy.pay_monero}</h2>
-          <p>{copy.any_amount}</p>
+        <section className="mui-card mui-card-outlined dew-card">
+          <h2 className="mui-h6">{copy.pay_monero}</h2>
+          <p className="dew-note">{copy.any_amount}</p>
           {intent ? (
             <div>
               <p className="dew-address">{intent.address}</p>
-              <button
-                onClick={() => {
-                  host.transfer.copy(intent.address);
-                  copied.value = true;
-                }}
-              >
-                {copied.value ? copy.copied : copy.copy_address}
-              </button>
-              <button onClick={() => host.transfer.open(intent.monero)}>
-                {words.wallet}
-              </button>
-              <p>
+              <div className="dew-actions">
+                <button
+                  className="mui-filled"
+                  onClick={() => {
+                    host.transfer.copy(intent.address);
+                    copied.value = true;
+                  }}
+                >
+                  {copied.value ? copy.copied : copy.copy_address}
+                </button>
+                <button
+                  className="mui-outlined"
+                  onClick={() => host.transfer.open(intent.monero)}
+                >
+                  {words.wallet}
+                </button>
+              </div>
+              <p className="dew-note">
                 {fill(copy.confirmations, String(confirmed), String(confirmed * 2))}
               </p>
             </div>
@@ -351,12 +425,16 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
             </p>
           )}
           {current && current.addressState === "failed" && (
-            <button onClick={dew.retry}>{copy.retry_now}</button>
+            <div className="dew-actions">
+              <button className="mui-outlined" onClick={dew.retry}>
+                {copy.retry_now}
+              </button>
+            </div>
           )}
           {current && current.deposits && current.deposits.length > 0 && (
             <div>
-              <h3>{copy.activity}</h3>
-              <ul>
+              <h3 className="mui-subtitle2">{copy.activity}</h3>
+              <ul className="dew-list">
                 {current.deposits.map((deposit, index) => {
                   const size = DewFormat(deposit.atomic, Piconero, "XMR");
                   const message =
@@ -384,15 +462,20 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
             </div>
           )}
         </section>
-        <section className="dew-card">
-          <h2>{copy.other_coin}</h2>
-          <p>{copy.other_coin_body}</p>
+        <section className="mui-card mui-card-outlined dew-card">
+          <h2 className="mui-h6">{copy.other_coin}</h2>
+          <p className="dew-note">{copy.other_coin_body}</p>
           {intent && intent.trocador ? (
             <div>
-              <button onClick={() => host.transfer.open(intent.trocador)}>
-                {fill(copy.pay_other, String(dewAmount))}
-              </button>
-              <p>{fill(copy.fee, String(dewAmount))}</p>
+              <div className="dew-actions">
+                <button
+                  className="mui-filled mui-secondary"
+                  onClick={() => host.transfer.open(intent.trocador)}
+                >
+                  {fill(copy.pay_other, String(dewAmount))}
+                </button>
+              </div>
+              <p className="dew-note">{fill(copy.fee, String(dewAmount))}</p>
             </div>
           ) : (
             <p>
@@ -418,77 +501,91 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
     const current = view.value;
     const copy = topupCopy(language.value);
     const words = referralCopy(language.value);
-    const linked = current ? current.balance : { connected: false, units: 0 };
+    const linked: Balance = current ? current.balance : { connected: false, units: 0 };
+    const known = linked.connected && linked.units >= 0;
     const plans = current && current.account ? current.account.plans : [];
     const fundingAllowed = current ? current.fundingAllowed : hint.fundingAllowed;
     return (
       <main
         className={"dew " + appearance.className()}
-        style={appearance.style()}
+        style={appearance.style() + scheme().tokens}
         lang={copy.language}
         onFrame={frame}
       >
-        <h1>Dew</h1>
-        <p>{copy.tagline}</p>
-        <div className="dew-actions">
-          <button
-            onClick={() => {
-              if (current && linked.connected) {
-                host.account.openProfile(current.profile.accountID);
-              } else {
-                host.account.signIn();
-              }
-            }}
-          >
-            {linked.connected ? copy.profile : copy.sign_in}
-          </button>
-          <button
-            onClick={() => {
-              referralsOpen.value = !referralsOpen.value;
-              dashboardAt = 0;
-            }}
-          >
-            {referralsOpen.value ? copy.back : copy.referrals}
-          </button>
-        </div>
-        {current && linked.connected ? (
-          <div>
-            <p>
-              {fill(
-                copy.signed_in_as,
-                current.profile.name || current.profile.accountID
-              )}
-            </p>
-            <DewBalanceDisplay balance={linked} label={copy.balance} />
-          </div>
-        ) : reference === "" && !referralsOpen.value ? (
-          <p>{copy.sign_in_title}</p>
-        ) : undefined}
-        {referralsOpen.value ? (
-          <Referrals connected={linked.connected} />
-        ) : fundingAllowed ? (
-          <Payments current={current} />
-        ) : (
-          <p>{words.restricted}</p>
-        )}
-        {!referralsOpen.value &&
-          current &&
-          current.account &&
-          current.account.storageEnabled &&
-          plans.length > 0 && (
-            <section className="dew-card">
-              <h2>{words.plans}</h2>
-              <ul>
-                {plans.map((plan) => (
-                  <li key={plan.size}>
-                    {plan.size} · {fill(words.month, DewFormat(plan.monthlyUnits))} ·{" "}
-                    {fill(words.year, DewFormat(plan.yearlyUnits))}
-                  </li>
-                ))}
-              </ul>
-            </section>
+        <div className="dew-page">
+          <header className="dew-hero">
+            <div className="dew-brand">
+              <span className="dew-drop" aria-hidden="true" />
+              <h1>Dew</h1>
+            </div>
+            <p className="dew-tagline">{copy.tagline}</p>
+            {current && linked.connected ? (
+              <div className="dew-wallet">
+                <h2>{copy.balance}</h2>
+                <strong className="dew-balance">
+                  {balanceText(linked)}
+                  {known ? " Dew" : ""}
+                </strong>
+                <p>
+                  {fill(
+                    copy.signed_in_as,
+                    current.profile.name || current.profile.accountID
+                  )}
+                </p>
+              </div>
+            ) : reference === "" && !referralsOpen.value ? (
+              <p className="dew-wallet">{copy.sign_in_title}</p>
+            ) : undefined}
+            <div className="dew-actions">
+              <button
+                className="mui-filled dew-hero-main"
+                onClick={() => {
+                  if (current && linked.connected) {
+                    host.account.openProfile(current.profile.accountID);
+                  } else {
+                    host.account.signIn();
+                  }
+                }}
+              >
+                {linked.connected ? copy.profile : copy.sign_in}
+              </button>
+              <button
+                className="mui-outlined dew-hero-other"
+                onClick={() => {
+                  referralsOpen.value = !referralsOpen.value;
+                  dashboardAt = 0;
+                }}
+              >
+                {referralsOpen.value ? copy.back : copy.referrals}
+              </button>
+            </div>
+          </header>
+          {referralsOpen.value ? (
+            <Referrals connected={linked.connected} />
+          ) : fundingAllowed ? (
+            <Payments current={current} />
+          ) : (
+            <Status>{words.restricted}</Status>
           )}
-        <p>{copy.footer}</p>
+          {!referralsOpen.value &&
+            current &&
+            current.account &&
+            current.account.storageEnabled &&
+            plans.length > 0 && (
+              <section className="mui-card mui-card-outlined dew-card">
+                <h2 className="mui-h6">{words.plans}</h2>
+                <ul className="dew-list">
+                  {plans.map((plan) => (
+                    <li key={plan.size}>
+                      {plan.size} · {fill(words.month, DewFormat(plan.monthlyUnits))} ·{" "}
+                      {fill(words.year, DewFormat(plan.yearlyUnits))}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          <p className="dew-footer">{copy.footer}</p>
+        </div>
       </main>
     );
   }
@@ -497,6 +594,7 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
     App,
     frame,
     appearance,
+    background: () => scheme().window,
     controller: dew,
     hint,
     reference,

@@ -1,60 +1,191 @@
 .dew {
   box-sizing: border-box;
-  max-width: 720px;
+  min-height: 100%;
   overflow-wrap: anywhere;
-  margin: 0 auto;
-  padding: 24px;
-  font-family: var(--mui-font-family);
+  background: var(--mui-background);
   color: var(--mui-text);
+  font-family: var(--mui-font-family);
+  --mui-radius-card: 18px;
 }
-.dew h1 {
+.dew-page {
+  box-sizing: border-box;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 20px 16px 28px;
+}
+
+/* The header keeps Dew's own colors in the light and the dark scheme. */
+.dew-hero {
+  padding: 26px 24px 22px;
+  border-radius: 24px;
+  background-color: #0f3a4d;
+  background-image: linear-gradient(140deg, #0e1a20 0%, #10465c 55%, #1b93b6 100%);
+  color: #e8f6fb;
+}
+.dew-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.dew-brand h1 {
   margin: 0;
-  font-size: 34px;
+  color: #ffffff;
+  font-size: 38px;
+  font-weight: 700;
+  line-height: 1.1;
 }
-.dew h2 {
-  margin: 0 0 10px;
-  font-size: 21px;
+.dew-drop {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background-color: #7fdcf5;
 }
-.dew-card {
-  padding: 18px;
-  margin: 16px 0;
-  border: 1px solid var(--mui-outline);
-  border-radius: 12px;
-  background: var(--mui-surface);
+.dew-tagline {
+  margin: 10px 0 0;
+  color: #c2e3ee;
+  font-size: 16px;
+  line-height: 1.5;
+}
+.dew-wallet {
+  margin: 20px 0 0;
+  padding: 16px 18px;
+  border: 1px solid #3a7f96;
+  border-radius: 16px;
+  background-color: #123445;
+  color: #c2e3ee;
+}
+.dew-wallet h2 {
+  margin: 0;
+  color: #9fd4e4;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.dew-wallet p {
+  margin: 4px 0 0;
+  font-size: 14px;
 }
 .dew-balance {
-  font-size: 28px;
+  display: block;
+  margin: 4px 0 0;
+  color: #ffffff;
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.2;
 }
-.dew-address {
-  overflow-wrap: anywhere;
-  font-family: monospace;
+.dew-hero .dew-actions {
+  margin-top: 20px;
+}
+.dew .dew-hero-main {
+  appearance: none;
+  border-color: #7fdcf5;
+  background: #7fdcf5;
+  color: #082a36;
+}
+.dew .dew-hero-other {
+  appearance: none;
+  border-color: #6fb6cb;
+  background: transparent;
+  color: #e8f6fb;
+}
+
+.dew-sections {
+  display: flex;
+  flex-direction: column;
+}
+.dew .dew-card {
+  margin: 16px 0 0;
+  padding: 20px;
+  border-color: var(--mui-divider);
+  background: var(--mui-surface);
+}
+.dew-card h2 {
+  margin: 0 0 6px;
+}
+.dew-card h3 {
+  margin: 18px 0 6px;
+}
+.dew-card p {
+  margin: 8px 0;
+}
+.dew-note,
+.dew-footer {
+  color: var(--mui-text-secondary);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.dew-footer {
+  margin: 20px 4px 0;
 }
 .dew-actions {
   display: flex;
   flex-wrap: wrap;
+  gap: 10px;
+  margin: 12px 0 4px;
+}
+.dew-packs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0 16px;
+}
+.dew-packs button {
+  min-width: 96px;
+}
+.dew .dew-packs button[aria-pressed="true"] {
+  appearance: none;
+  border-color: var(--mui-primary-main);
+  background: var(--mui-primary-main);
+  color: var(--mui-primary-contrast);
+}
+.dew-form {
+  margin: 8px 0;
+}
+.dew .dew-form input {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  max-width: 280px;
+  margin: 6px 0 0;
+}
+.dew-quote {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--mui-primary-container);
+  color: var(--mui-primary-on-container);
+  font-weight: 600;
+}
+.dew-address {
+  padding: 12px 14px;
+  border: 1px solid var(--mui-divider);
+  border-radius: 12px;
+  background: var(--mui-surface-container);
+  overflow-wrap: anywhere;
+  font-family: monospace;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.dew-stack {
+  display: flex;
+  flex-direction: column;
   gap: 8px;
 }
-.dew button {
-  padding: 8px 12px;
-  cursor: pointer;
-  margin: 6px;
-  border: 1px solid var(--mui-outline);
-  border-radius: 7px;
-  background: var(--mui-surface);
-  color: var(--mui-text);
+.dew-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
-.dew button[aria-pressed="true"] {
-  background: var(--mui-text);
-  color: var(--mui-surface);
-}
-.dew input {
-  box-sizing: border-box;
-  max-width: 100%;
-  display: block;
+.dew-list {
   margin: 8px 0;
-  padding: 8px;
-  border: 1px solid var(--mui-outline);
-  border-radius: 7px;
-  background: var(--mui-field);
-  color: var(--mui-field-text);
+  padding: 0;
+  list-style: none;
+}
+.dew-list li {
+  padding: 10px 0;
+  border-top: 1px solid var(--mui-divider);
+  font-size: 14px;
+}
+.dew-status {
+  margin: 16px 0 0;
 }

@@ -8,16 +8,7 @@ const view = createDewView(fixtureHost, { path: "/", query: {} });
 const App = view.App;
 
 export default (
-  <window
-    title="Dew"
-    w={720}
-    h={800}
-    bg={
-      view.appearance.result.value.state === "ready"
-        ? view.appearance.result.value.theme.colors.window
-        : undefined
-    }
-  >
+  <window title="Dew" w={720} h={800} bg={view.background()}>
     {App()}
   </window>
 );

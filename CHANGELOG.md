@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Give Dew its own look: a blue header with your balance, Material cards, buttons and fields, a clear amount picker and matching light and dark colors.
+
 - Keep `/invite` and `/referrals` on the referral screen when opened directly on Cloudflare Pages.
 
 - Restore the hosted Dew app with the current web bundle, shared Entity sign-in, signed balance and deposit reads, wallet links, and the Mesh referral dashboard and claims. Keep invitation codes and source restrictions through sign-in and reloads.
