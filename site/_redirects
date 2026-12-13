@@ -1,4 +1,5 @@
 # Referral paths load the same app. Absolute asset URLs work at every depth.
 /invite/* /index.html 200
-/invite /index.html 200
-/referrals /index.html 200
+# Use the canonical root for exact paths so Pages preserves the requested URL.
+/invite / 200
+/referrals / 200
