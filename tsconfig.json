@@ -12,7 +12,7 @@
     ],
     "types": [],
     "paths": {
-      "ziran/*": ["./modules/ziran/*.zx.d.ts", "./modules/ziran/*"]
+      "ziran/*": ["../../../modules/*"]
     }
   },
   "include": [
