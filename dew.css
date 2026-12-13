@@ -1,6 +1,7 @@
 .dew {
   box-sizing: border-box;
   max-width: 720px;
+  overflow-wrap: anywhere;
   margin: 0 auto;
   padding: 24px;
   font-family: var(--mui-font-family);
@@ -35,13 +36,20 @@
 }
 .dew button {
   padding: 8px 12px;
+  cursor: pointer;
   margin: 6px;
   border: 1px solid var(--mui-outline);
   border-radius: 7px;
   background: var(--mui-surface);
   color: var(--mui-text);
 }
+.dew button[aria-pressed="true"] {
+  background: var(--mui-text);
+  color: var(--mui-surface);
+}
 .dew input {
+  box-sizing: border-box;
+  max-width: 100%;
   display: block;
   margin: 8px 0;
   padding: 8px;

@@ -11,12 +11,12 @@ import { ml_dsa44 } from "@noble/post-quantum/ml-dsa.js";
 
 const ORIGIN = "https://api.waozi.xyz";
 const HUB = "https://account.waozi.xyz";
-const ENTITY = "https://entity.waozi.xyz/?account=";
+const ENTITY = "https://entity.waozi.xyz/";
 const PLAN_PATH = "/api/v1/storage/plan";
 const ADDRESS_PATH = "/api/v1/tokens/purchases/monero/address";
 const DEPOSITS_PATH = "/api/v1/tokens/purchases/monero/deposits";
 const RATES_PATH = "/api/v1/rates";
-const FRIENDS_PATH = "/api/v1/friends";
+const REFERRALS_PATH = "/api/v1/referrals";
 const REWARDS_PATH = "/api/v1/rewards";
 const TIMEOUT = 20000;
 const BODY_MAX = 1048576;
@@ -63,24 +63,6 @@ function integer(value: unknown, min: number, max: number): number {
 
 function plainName(value: string, max: number): boolean {
   return value.length > 0 && value.length <= max && /^[A-Za-z0-9._:-]+$/.test(value);
-}
-
-function quote(text: string): string {
-  let out = '"';
-  for (let i = 0; i < text.length; i++) {
-    const code = text.charCodeAt(i);
-    if (code === 34 || code === 92) {
-      out += "\\" + text.charAt(i);
-    } else if (code >= 32 && code <= 126) {
-      out += text.charAt(i);
-    } else {
-      out +=
-        "\\u00" +
-        ((code >> 4) & 15).toString(16).toUpperCase() +
-        (code & 15).toString(16).toUpperCase();
-    }
-  }
-  return out + '"';
 }
 
 function store(name: string): string {
@@ -137,7 +119,7 @@ function readKeys(): Keys | undefined {
 
 function sign(privateKey: string, message: string): string {
   const secret = hexToBytes(privateKey);
-  return bytesToHex(ml_dsa44.sign(secret, utf8.encode(message)));
+  return bytesToHex(ml_dsa44.sign(utf8.encode(message), secret));
 }
 
 function profileText(): string {
@@ -206,6 +188,7 @@ async function fetchResponse(
 
 export function prepare() {
   let disposed = false;
+  const lifetime = new AbortController();
   let frame: HTMLIFrameElement | undefined;
   let hubReady: Promise<boolean> | undefined;
   let sequence = 0;
@@ -213,12 +196,8 @@ export function prepare() {
   const flights = new Set<string>();
   const results = new Map<string, Reply>();
   const balance = new Map<string, number>();
-  const receipts = new Map<string, Reply>();
-  const claims = new Map<
-    string,
-    { reward: string; units: number; balance: number; credited: boolean }
-  >();
-  const session = { token: "", expiresAt: 0 };
+  const session = { owner: "", token: "", expiresAt: 0 };
+  const logins = new Map<string, Promise<boolean>>();
 
   function storeSession(): void {
     keep("session", JSON.stringify(session));
@@ -228,9 +207,11 @@ export function prepare() {
     const saved = parse(store("session"));
     if (
       saved &&
+      typeof saved["owner"] === "string" &&
       typeof saved["token"] === "string" &&
       typeof saved["expiresAt"] === "number"
     ) {
+      session.owner = saved["owner"];
       session.token = saved["token"] as string;
       session.expiresAt = saved["expiresAt"] as number;
     }
@@ -260,12 +241,19 @@ export function prepare() {
     ) {
       return;
     }
-    if (data["key"]) {
-      keep("account.key", data["key"] as string);
+    if (data["initialized"] !== true) {
+      return;
     }
-    if (typeof data["profile"] === "string" && data["profile"]) {
-      keep("entity.json", data["profile"] as string);
+    if (session.owner !== data["owner"] || !data["key"]) {
+      session.owner = "";
+      session.token = "";
+      session.expiresAt = 0;
+      storeSession();
+      balance.clear();
+      results.clear();
     }
+    keep("account.key", data["key"]);
+    keep("entity.json", text(data["profile"]));
   }
 
   function open(): Promise<boolean> {
@@ -277,30 +265,40 @@ export function prepare() {
         frame.tabIndex = -1;
         frame.setAttribute("aria-hidden", "true");
         frame.style.display = "none";
-        window.addEventListener("message", (event: MessageEvent) => {
-          if (event.origin !== HUB || !frame || event.source !== frame.contentWindow) {
-            return;
-          }
-          const data = event.data as Record<string, unknown> | null;
-          if (!data) {
-            return;
-          }
-          if (data["type"] === "ready") {
-            resolve(true);
-            return;
-          }
-          if (data["type"] === "changed") {
-            apply(data);
-            return;
-          }
-          const waitingCall = waiting.get(data["id"] as number);
-          if (waitingCall) {
-            waiting.delete(data["id"] as number);
-            apply(data);
-            waitingCall();
-          }
-        });
-        (document.body || document.documentElement).appendChild(frame);
+        window.addEventListener(
+          "message",
+          (event: MessageEvent) => {
+            if (
+              event.origin !== HUB ||
+              !frame ||
+              event.source !== frame.contentWindow
+            ) {
+              return;
+            }
+            const data = event.data as Record<string, unknown> | null;
+            if (!data) {
+              return;
+            }
+            if (data["type"] === "ready") {
+              resolve(true);
+              return;
+            }
+            if (data["type"] === "changed") {
+              apply(data);
+              return;
+            }
+            const waitingCall = waiting.get(data["id"] as number);
+            if (waitingCall) {
+              waiting.delete(data["id"] as number);
+              apply(data);
+              waitingCall();
+            }
+          },
+          { signal: lifetime.signal }
+        );
+        // Ziran reconciles all body children on mount and every repaint.
+        // Keep the account bridge alive outside that managed subtree.
+        document.documentElement.appendChild(frame);
       });
     }
     return hubReady;
@@ -331,8 +329,23 @@ export function prepare() {
     );
   }
 
-  function sessionValid(): boolean {
-    return session.token.length > 0 && session.expiresAt > Date.now();
+  function ensureLogin(keys: Keys): Promise<boolean> {
+    if (
+      session.owner === keys.accountId &&
+      session.token &&
+      session.expiresAt > Date.now()
+    ) {
+      return Promise.resolve(true);
+    }
+    // A new view requests the plan, address and dashboard together. Share
+    // one challenge and login across those reads for the same account.
+    const pending = logins.get(keys.accountId);
+    if (pending) {
+      return pending;
+    }
+    const started = login(keys).finally(() => logins.delete(keys.accountId));
+    logins.set(keys.accountId, started);
+    return started;
   }
 
   async function login(keys: Keys): Promise<boolean> {
@@ -389,6 +402,10 @@ export function prepare() {
       return false;
     }
     const lifetime = integer(value?.["expires_in_seconds"], 1, 2147483647);
+    if (disposed || !keysFor(keys.accountId)) {
+      return false;
+    }
+    session.owner = keys.accountId;
     session.token = token;
     session.expiresAt = Date.now() + (lifetime > 0 ? lifetime : 3600) * 1000;
     storeSession();
@@ -401,7 +418,7 @@ export function prepare() {
     path: string,
     body: string
   ): Promise<Reply> {
-    if (!sessionValid() && !(await login(keys))) {
+    if (!(await ensureLogin(keys)) || session.owner !== keys.accountId) {
       return unavailableReply;
     }
     const headers: [string, string][] = [
@@ -414,10 +431,12 @@ export function prepare() {
       headers.push(["Content-Type", "application/json"]);
     }
     let reply = await fetchResponse(method, ORIGIN + path, headers, body);
-    if (reply.state === "done" && reply.code === 401) {
-      session.token = "";
-      storeSession();
-      if (await login(keys)) {
+    if (reply.state === "done" && reply.code === 401 && keysFor(keys.accountId)) {
+      if (headers[3][1] === "Bearer " + session.token) {
+        session.token = "";
+        storeSession();
+      }
+      if ((await ensureLogin(keys)) && session.owner === keys.accountId) {
         headers[3] = ["Authorization", "Bearer " + session.token];
         reply = await fetchResponse(method, ORIGIN + path, headers, body);
       }
@@ -477,39 +496,36 @@ export function prepare() {
     if (!keys) {
       return unavailableReply;
     }
-    const page = await bearer(
-      keys,
-      "GET",
-      cursor ? FRIENDS_PATH + "?cursor=" + cursor : FRIENDS_PATH,
-      ""
-    );
-    const summary = await bearer(
-      keys,
-      "GET",
-      FRIENDS_PATH + "/stats?app=dew&practice=referrals&metric=referrals",
-      ""
-    );
-    if (page.state !== "done" || summary.state !== "done") {
-      return unavailableReply;
+    const summary = await bearer(keys, "GET", REFERRALS_PATH + "/me", "");
+    if (summary.code !== 200) {
+      return summary;
     }
-    return done(page.code, { summary: summary.body, page: page.body });
+    const path =
+      REFERRALS_PATH +
+      "/accepted" +
+      (cursor ? "?cursor=" + encodeURIComponent(cursor) : "");
+    const page = await bearer(keys, "GET", path, "");
+    return page.code === 200
+      ? done(200, { summary: summary.body, page: page.body })
+      : page;
   }
 
-  async function runAccept(owner: string, code: string): Promise<Reply> {
+  async function runAccept(
+    owner: string,
+    code: string,
+    source: string
+  ): Promise<Reply> {
     const keys = keysFor(owner);
     if (!keys) {
       return unavailableReply;
     }
-    const reply = await bearer(
-      keys,
-      "POST",
-      FRIENDS_PATH,
-      '{"target":' + quote(code) + "}"
-    );
-    if (reply.state === "done") {
-      receipts.set(owner, reply);
-    }
-    return reply;
+    const body = JSON.stringify({
+      code,
+      request_id: bytesToHex(sha256(utf8.encode(owner + ":" + code))),
+      source_app_id:
+        plainName(source, 64) && source !== "." && source !== ".." ? source : ""
+    });
+    return bearer(keys, "POST", REFERRALS_PATH + "/claim", body);
   }
 
   async function runClaim(owner: string, reward: string): Promise<Reply> {
@@ -517,32 +533,27 @@ export function prepare() {
     if (!keys) {
       return unavailableReply;
     }
-    const reply = await bearer(
-      keys,
-      "POST",
-      REWARDS_PATH,
-      '{"reward":' + quote(reward) + "}"
-    );
-    if (reply.state === "done" && reply.code >= 200 && reply.code < 300) {
-      const value = reply.body as Record<string, unknown> | null;
-      const units = integer(value?.["units"], 1, 9007199254740991);
-      const account = integer(value?.["balance"], 0, 9007199254740991);
-      if (units > 0 && account >= 0 && typeof value?.["credited"] === "boolean") {
-        claims.set(owner, {
-          reward,
-          units,
-          balance: account,
-          credited: value["credited"] as boolean
-        });
-      }
+    const reply = await bearer(keys, "POST", REWARDS_PATH, JSON.stringify({ reward }));
+    if (reply.code === 403) {
+      return done(403, { status: "ineligible" });
     }
-    return reply;
+    if (reply.code !== 200 || !reply.body || typeof reply.body !== "object") {
+      return unavailableReply;
+    }
+    return done(200, { ...reply.body, status: "done" });
   }
 
-  function immediate(
-    operation: string,
-    data: Record<string, unknown>
-  ): Reply | undefined {
+  // Writes are submitted once. Status polling reads their terminal response,
+  // including failures, and never triggers a second submission.
+  function submit(key: string, run: () => Promise<Reply>): Reply {
+    if (flights.has(key)) {
+      return done(409, { status: "busy" });
+    }
+    results.delete(key);
+    return exchange(key, run);
+  }
+
+  function immediate(operation: string, data: Record<string, unknown>): unknown {
     const owner = text(data["owner"]);
     if (operation === "launch") {
       const query: Record<string, string> = {};
@@ -551,41 +562,52 @@ export function prepare() {
           query[key] = value;
         }
       });
-      return done(0, { path: location.pathname, query });
+      const referral = (
+        window as Window & {
+          DewReferral?: {
+            requested: boolean;
+            code: string;
+            platform: string;
+            sourceApp: string;
+          };
+        }
+      ).DewReferral;
+      if (referral?.requested) {
+        query.view = "referrals";
+        query.ref = referral.code;
+        query.platform = referral.platform;
+        query.app = referral.sourceApp;
+        delete query.code;
+        delete query.referral;
+        // The landing script already decoded and validated the path code.
+        return { path: "/referrals", query };
+      }
+      return { path: location.pathname, query };
     }
     if (operation === "profile") {
       const keys = readKeys();
-      return done(0, {
+      return {
         accountID: keys ? keys.accountId : "",
         name: keys ? profileName() : "",
         language: (navigator.language || "en").slice(0, 2).toLowerCase(),
         platform: "web"
-      });
+      };
     }
     if (operation === "balance") {
       const keys = keysFor(owner);
       const units = keys && balance.has(owner) ? (balance.get(owner) as number) : -1;
-      return done(0, { connected: keys !== undefined, units });
+      return { connected: keys !== undefined, units };
     }
     if (operation === "referral-status") {
-      return receipts.get(owner) ?? pendingReply;
+      return results.get("accept:" + owner) ?? pendingReply;
     }
     if (operation === "claim-status") {
-      const claim = claims.get(owner);
-      return claim
-        ? done(200, {
-            status: "done",
-            reward: claim.reward,
-            units: claim.units,
-            balance: claim.balance,
-            credited: claim.credited
-          })
-        : pendingReply;
+      return results.get("claim:" + owner) ?? pendingReply;
     }
     return undefined;
   }
 
-  function invoke(operation: string, data: Record<string, unknown>): Reply {
+  function invoke(operation: string, data: Record<string, unknown>): unknown {
     const now = immediate(operation, data);
     if (now !== undefined) {
       return now;
@@ -593,7 +615,7 @@ export function prepare() {
     const owner = text(data["owner"]);
     if (operation === "signin") {
       try {
-        window.open(HUB + "/", "_blank", "noopener");
+        window.open(ENTITY, "_blank", "noopener");
       } catch {}
       askHub(5000);
       return done(0, null);
@@ -602,7 +624,7 @@ export function prepare() {
       const target = text(data["owner"]);
       if (isHex(target, 64)) {
         try {
-          window.open(ENTITY + target, "_blank", "noopener");
+          window.open(ENTITY + "?account=" + target, "_blank", "noopener");
         } catch {}
         return done(0, null);
       }
@@ -613,7 +635,7 @@ export function prepare() {
       if (
         url.length > 11 &&
         url.length <= 2048 &&
-        (url.startsWith("https://") || url.startsWith("http://")) &&
+        (url.startsWith("https://trocador.app/") || url.startsWith("monero:")) &&
         !/[\u0000-\u0020\u007f-\uffff]/.test(url)
       ) {
         try {
@@ -635,10 +657,11 @@ export function prepare() {
       if (!isHex(owner, 64)) {
         return unavailableReply;
       }
-      return exchange("refresh:" + owner, async () => {
-        const keys = keysFor(owner);
-        return keys ? runSigned(owner, "GET", PLAN_PATH) : unavailableReply;
-      });
+      const key = "signed:" + owner + ":" + PLAN_PATH;
+      if (!flights.has(key)) {
+        results.delete(key);
+      }
+      return exchange(key, () => runSigned(owner, "GET", PLAN_PATH));
     }
     if (operation === "signed") {
       const request = (data["request"] ?? {}) as Record<string, unknown>;
@@ -685,14 +708,16 @@ export function prepare() {
       if (!isHex(owner, 64) || !/^[A-Za-z0-9_-]{1,128}$/.test(code)) {
         return unavailableReply;
       }
-      return exchange("accept:" + owner + ":" + code, () => runAccept(owner, code));
+      return submit("accept:" + owner, () =>
+        runAccept(owner, code, text(data["sourceApp"]))
+      );
     }
     if (operation === "claim") {
       const reward = text(data["reward"]);
       if (!isHex(owner, 64) || !plainName(reward, 64)) {
         return unavailableReply;
       }
-      return exchange("claim:" + owner + ":" + reward, () => runClaim(owner, reward));
+      return submit("claim:" + owner, () => runClaim(owner, reward));
     }
     return unavailableReply;
   }
@@ -712,6 +737,7 @@ export function prepare() {
     },
     dispose: () => {
       disposed = true;
+      lifetime.abort();
       flights.clear();
       results.clear();
       if (frame) {

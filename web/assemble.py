@@ -13,15 +13,12 @@ def main():
     target = Path(args.build).resolve()
     dew = Path(__file__).resolve().parents[1]
     site = dew / "site"
-    for name in ["index-web.zx", "index.js", "index-runtime.js", "index-format.js"]:
+    # The web compiler bundles the runtime and service providers into index.js.
+    for name in ["index-web.zx", "index.js", "index-native-module.mjs", "index.wasm"]:
         if not (target / name).is_file():
             sys.exit(f"missing {name} in {target}: build with ./ziran build --target web first")
-    if not (target / "index-service-dew-host.js").is_file():
-        sys.exit(
-            "the linked image binds dew-host but its browser provider is missing; "
-            "apps/waozi/dew must provide host/dew-host/service.json with a web "
-            "provider declared in ziran.toml"
-        )
+    if b'"dew-host"' not in (target / "index.js").read_bytes():
+        sys.exit("the web bundle is missing the dew-host service")
     for path in site.iterdir():
         if path.is_file():
             shutil.copyfile(path, target / path.name)

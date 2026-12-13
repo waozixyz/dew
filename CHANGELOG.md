@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Restore the hosted Dew app with the current web bundle, shared Entity sign-in, signed balance and deposit reads, wallet links, and the Mesh referral dashboard and claims. Keep invitation codes and source restrictions through sign-in and reloads.
+
 - Update the installed Dew app and browser service to the shared SDK generation 10 packages.
 
 - Require the Dew provider's app-signing identity for Android account and service requests.

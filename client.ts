@@ -33,6 +33,7 @@ export type Topup = {
   balance: Balance;
   account: DewAccount | undefined;
   rates: Rates | undefined;
+  rateFailed: boolean;
   funding: Funding | undefined;
   deposits: Deposit[] | undefined;
   intent: TopupIntent | undefined;
@@ -71,6 +72,7 @@ export function createDew(host: DewHost) {
   let fundingAt = 0;
   let depositsAt = 0;
   let ratesAt = 0;
+  let rateFailed = false;
   let guestAt = 0;
   let guestReference = "";
   let guestFunding: Funding | undefined = undefined;
@@ -100,7 +102,7 @@ export function createDew(host: DewHost) {
     }
     return value;
   }
-  function balance(): Balance {
+  function balance(refreshUnknown = true): Balance {
     profile();
     if (owner === "") {
       return { connected: false, units: 0 };
@@ -109,7 +111,7 @@ export function createDew(host: DewHost) {
     if (current.connected && amount(current.units) >= 0) {
       return current;
     }
-    if (!account) {
+    if (!account && refreshUnknown) {
       host.balance.refresh(owner);
     }
     return account ? account.balance : { connected: true, units: -1 };
@@ -138,7 +140,8 @@ export function createDew(host: DewHost) {
         rates = quote;
       }
       if (response.state !== "pending") {
-        ratesAt = now + 600000;
+        rateFailed = !quote;
+        ratesAt = now + (quote ? 600000 : 10000);
       }
     }
     if (owner !== "" && now >= accountAt) {
@@ -194,13 +197,15 @@ export function createDew(host: DewHost) {
       if (usesAlphabet(reference, lettersAndDigits + "._-", 1, 64)) {
         const response = host.transfer.request(get(addressPath + "/" + reference));
         guestFunding = succeeded(response)
-          ? parseFunding(response.body, "")
+          ? parseFunding(response.body, accountID(reference) ? reference : "")
           : undefined;
         guestState = guestFunding
           ? "ready"
           : response.state === "pending"
             ? "loading"
-            : "invalid";
+            : response.code === 404 || response.code === 400
+              ? "invalid"
+              : "failed";
         if (response.state !== "pending") {
           guestAt = now + 30000;
         }
@@ -215,9 +220,11 @@ export function createDew(host: DewHost) {
       : undefined;
     return {
       profile: active,
-      balance: balance(),
+      // The plan read above already owns polling and the retry interval.
+      balance: balance(false),
       account,
       rates,
+      rateFailed,
       funding: recipient,
       deposits: fundingAllowed && reference === "" ? deposits : undefined,
       intent: recipient

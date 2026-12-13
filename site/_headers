@@ -8,3 +8,9 @@
 
 /*.js
   Cache-Control: no-cache
+
+/*.mjs
+  Cache-Control: no-cache
+
+/*.zx
+  Cache-Control: no-cache

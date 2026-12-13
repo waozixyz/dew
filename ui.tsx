@@ -51,6 +51,7 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
   let lastView = "";
   let lastDashboard = "";
   let dashboardOwner = "";
+  let dashboardAt = 0;
   let lastFrame = -1000;
 
   function update(time: number): boolean {
@@ -71,22 +72,32 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
       dashboard.value = null;
       cursor.value = "";
       lastDashboard = "";
+      dashboardAt = 0;
+      copied.value = false;
       review.value = undefined;
       receipt.value = { status: "", welcomeUnits: 0, receiptID: "" };
       changed = true;
     }
     if (referralsOpen.value && next.balance.connected) {
-      const response = dew.referrals(cursor.value);
-      const encodedDashboard = succeeded(response) ? JSON.stringify(response.body) : "";
-      if (encodedDashboard !== "" && encodedDashboard !== lastDashboard) {
-        lastDashboard = encodedDashboard;
-        dashboard.value = response.body;
-        changed = true;
+      if (time >= dashboardAt && receipt.value.status !== "pending") {
+        const response = dew.referrals(cursor.value);
+        if (response.state !== "pending") {
+          dashboardAt = time + (succeeded(response) ? 30000 : 10000);
+        }
+        const encodedDashboard = succeeded(response)
+          ? JSON.stringify(response.body)
+          : "";
+        if (encodedDashboard !== "" && encodedDashboard !== lastDashboard) {
+          lastDashboard = encodedDashboard;
+          dashboard.value = response.body;
+          changed = true;
+        }
       }
       if (receipt.value.status === "pending") {
         const completed = dew.pollReferral();
         if (completed.status !== "pending") {
           receipt.value = completed;
+          dashboardAt = 0;
           changed = true;
         }
       }
@@ -105,6 +116,7 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
       return;
     }
     receipt.value = dew.acceptReferral(confirmed);
+    dashboardAt = 0;
     review.value = undefined;
   }
 
@@ -164,6 +176,7 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
               <button
                 onClick={() => {
                   cursor.value = text(page.next_cursor);
+                  dashboardAt = 0;
                 }}
               >
                 {words.next}
@@ -185,9 +198,7 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
                 review.value = undefined;
               }}
             />
-            {!props.connected && (
-              <button onClick={host.account.signIn}>{copy.sign_in}</button>
-            )}
+            {!props.connected && <p>{words.terms}</p>}
             {props.connected && !confirmed && (
               <button
                 disabled={manual.value === "" || result.status === "pending"}
@@ -232,6 +243,9 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
     const copy = topupCopy(language.value);
     const words = referralCopy(language.value);
     const funding = current ? current.funding : undefined;
+    if (current && current.addressState === "invalid") {
+      return <p role="status">{copy.account_invalid}</p>;
+    }
     const rate = funding
       ? funding.rate
       : current && current.rates
@@ -265,7 +279,6 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
             {fill(copy.guest_for, funding.alias || funding.account)} {copy.guest_hint}
           </p>
         )}
-        {current && current.addressState === "invalid" && <p>{copy.account_invalid}</p>}
         <section className="dew-card">
           <h2>{copy.how_much}</h2>
           <p>{copy.choose_amount}</p>
@@ -294,7 +307,9 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
           />
           <p>
             {!rate
-              ? copy.loading_rate
+              ? current && current.rateFailed
+                ? fill(copy.node_retry, "10")
+                : copy.loading_rate
               : atomic > 0
                 ? fill(
                     copy.amount,
@@ -330,7 +345,7 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
             <p>
               {current && current.addressState === "failed"
                 ? copy.address_retry
-                : current && current.balance.connected
+                : reference !== "" || (current && current.balance.connected)
                   ? copy.address_loading
                   : copy.sign_in_address}
             </p>
@@ -382,7 +397,11 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
           ) : (
             <p>
               {!funding
-                ? copy.sign_in_first
+                ? reference || (current && current.balance.connected)
+                  ? current && current.addressState === "failed"
+                    ? copy.address_retry
+                    : copy.address_loading
+                  : copy.sign_in_first
                 : fill(
                     copy.minimum,
                     String(minimum),
@@ -426,6 +445,7 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
           <button
             onClick={() => {
               referralsOpen.value = !referralsOpen.value;
+              dashboardAt = 0;
             }}
           >
             {referralsOpen.value ? copy.back : copy.referrals}
@@ -441,9 +461,9 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
             </p>
             <DewBalanceDisplay balance={linked} label={copy.balance} />
           </div>
-        ) : (
+        ) : reference === "" && !referralsOpen.value ? (
           <p>{copy.sign_in_title}</p>
-        )}
+        ) : undefined}
         {referralsOpen.value ? (
           <Referrals connected={linked.connected} />
         ) : fundingAllowed ? (
