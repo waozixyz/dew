@@ -12,7 +12,7 @@ from pathlib import Path
 def main():
     exe = Path(__file__).resolve().parents[1] / "build" / "native-fixture" / "dew-fixture"
     if not exe.is_file():
-        sys.exit(f"missing {exe}: build with make -f apps/waozi/dew/Makefile native")
+        sys.exit(f"missing {exe}: build with make -f ../waozi/dew/Makefile native")
     xvfb = shutil.which("xvfb-run")
     if xvfb is None:
         sys.exit("xvfb-run not found")

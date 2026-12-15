@@ -58,7 +58,7 @@ The app owns its provider under `host/dew-host/`. `service.json` selects the nat
 
 ### Android provider
 
-`make -f apps/waozi/dew/Makefile android-provider` builds `build/dew-provider.apk` from the same `cli.tsx` image: package `org.ziranlang.dew`, one exported `ContentProvider` (`com.ziran.modules.DewProvider`) with authority `org.ziranlang.installedapp.dew` and meta-data `org.ziranlang.installed-api` `1`, exactly the contract in `modules/app/README.md`. The descriptor's `android` block compiles `native.c` unchanged together with `android.c`, which overrides the platform seams with the JVM: HTTPS through the system certificate store (`DewHost.http`), `ACTION_VIEW` handoffs (`DewHost.open`) and system clipboard writes (`DewHost.copy`). ML-DSA-44 signing, storage and all business steps stay in the shared C implementation; the provider bootstraps the headless runtime from `assets/app.zx`, sets `XDG_DATA_HOME` to its files directory and serves one `DewService` request per IPC call under the same identity check (`id` string extra, `api` numeric extra read as any integer-valued number — the adb `content` tool parcels a Long on some platforms — and the `reply` Bundle key). A seam the platform cannot answer answers `unavailable`, never a fabricated success.
+`make -f ../waozi/dew/Makefile android-provider` builds `build/dew-provider.apk` from the same `cli.tsx` image: package `org.ziranlang.dew`, one exported `ContentProvider` (`com.ziran.modules.DewProvider`) with authority `org.ziranlang.installedapp.dew` and meta-data `org.ziranlang.installed-api` `1`, exactly the contract in `modules/app/README.md`. The descriptor's `android` block compiles `native.c` unchanged together with `android.c`, which overrides the platform seams with the JVM: HTTPS through the system certificate store (`DewHost.http`), `ACTION_VIEW` handoffs (`DewHost.open`) and system clipboard writes (`DewHost.copy`). ML-DSA-44 signing, storage and all business steps stay in the shared C implementation; the provider bootstraps the headless runtime from `assets/app.zx`, sets `XDG_DATA_HOME` to its files directory and serves one `DewService` request per IPC call under the same identity check (`id` string extra, `api` numeric extra read as any integer-valued number — the adb `content` tool parcels a Long on some platforms — and the `reply` Bundle key). A seam the platform cannot answer answers `unavailable`, never a fabricated success.
 
 The Android identity probe is public. Subsequent requests require the caller's
 application signing identity to match Dew, using the same Binder caller check
@@ -72,20 +72,20 @@ The node supplies the conversion rate and confirmation requirement. Other-coin p
 
 ## Local build and verification
 
-Run `ziran install` in the Dew directory before building. Run `ziran update` there to refresh the package lock. Run the following commands from the Tao checkout root.
+Run `ziran install` in the Dew directory before building. Run `ziran update` there to refresh the package lock. Run the following commands from the `Projects/ziran` checkout root.
 
 ```sh
-make -f apps/waozi/dew/Makefile check        # tsc + ./ziran check app, fixture, consumer
-make -f apps/waozi/dew/Makefile build        # ./ziran build app.tsx -> build/dew.zx
-make -f apps/waozi/dew/Makefile fixture      # business-layer parity checks on node
-make -f apps/waozi/dew/Makefile native-run   # fixture app built --target native, run on a private Xvfb
-make -f apps/waozi/dew/Makefile web-test     # fixture app built --target web + browser tests
-make -f apps/waozi/dew/Makefile web          # the installed PWA with the dew-host web provider
-make -f apps/waozi/dew/Makefile web-service  # headless ZX endpoint, browser provider and install record
-make -f apps/waozi/dew/Makefile app-native   # installed app image --target native with the real provider
-make -f apps/waozi/dew/Makefile cli          # build/dew-cli per-request endpoint with the real provider
-make -f apps/waozi/dew/Makefile android-provider  # build/dew-provider.apk shared installation
-make -f apps/waozi/dew/Makefile test         # check + build + fixture + native-run + web targets via Web.mk
+make -f ../waozi/dew/Makefile check        # tsc + ./ziran check app, fixture, consumer
+make -f ../waozi/dew/Makefile build        # ./ziran build app.tsx -> build/dew.zx
+make -f ../waozi/dew/Makefile fixture      # business-layer parity checks on node
+make -f ../waozi/dew/Makefile native-run   # fixture app built --target native, run on a private Xvfb
+make -f ../waozi/dew/Makefile web-test     # fixture app built --target web + browser tests
+make -f ../waozi/dew/Makefile web          # the installed PWA with the dew-host web provider
+make -f ../waozi/dew/Makefile web-service  # headless ZX endpoint, browser provider and install record
+make -f ../waozi/dew/Makefile app-native   # installed app image --target native with the real provider
+make -f ../waozi/dew/Makefile cli          # build/dew-cli per-request endpoint with the real provider
+make -f ../waozi/dew/Makefile android-provider  # build/dew-provider.apk shared installation
+make -f ../waozi/dew/Makefile test         # check + build + fixture + native-run + web targets via Web.mk
 ```
 
 `build` produces the Dew window image at `build/dew.zx`. `web-service` builds `endpoint.ts` into `build/dew-service.zx` and packages it with `build/dew-service.js` for the shared browser installation. The endpoint uses the same controller as the Dew window and the POSIX and Android service. `check` uses the checkout's TypeScript compiler and the current `./ziran check`. `fixture` exercises exact balance text, thirds rounding, floors, typed amounts, USD estimates, deposit and account parsing, Play savings ties and the referral receipt followed by a separately updated node balance.

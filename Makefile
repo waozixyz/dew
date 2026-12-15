@@ -1,5 +1,5 @@
-# Run from the Tao checkout root: make -f apps/waozi/dew/Makefile test
-DEW := apps/waozi/dew
+# Run from the Tao checkout root: make -f ../waozi/dew/Makefile test
+DEW := ../waozi/dew
 TSC ?= node_modules/.bin/tsc
 
 # The native dew-host provider links libcurl. This machine has no libcurl

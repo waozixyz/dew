@@ -102,7 +102,7 @@ def main():
     args = parser.parse_args()
     site = Path(args.site).resolve()
     if not (site / 'index.js').is_file():
-        sys.exit(f'missing {site / "index.js"}: run make -f apps/waozi/dew/Makefile web-fixture first')
+        sys.exit(f'missing {site / "index.js"}: run make -f ../waozi/dew/Makefile web-fixture first')
     with local_site(site) as origin, Browser() as browser:
         payments(browser, origin, args.screenshot)
         referrals(browser, origin)

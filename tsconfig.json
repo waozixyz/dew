@@ -12,7 +12,7 @@
     ],
     "types": [],
     "paths": {
-      "ziran/*": ["../../../modules/*"]
+      "ziran/*": ["../../ziran/modules/*"]
     }
   },
   "include": [
@@ -20,7 +20,7 @@
     "*.tsx",
     "tests/*.ts",
     "tests/*.tsx",
-    "../../../types/ziran-core.d.ts"
+    "../../ziran/types/ziran-core.d.ts"
   ],
   "exclude": ["modules", "build"]
 }

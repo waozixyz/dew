@@ -23,7 +23,7 @@ def digest(path: Path) -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("build", help="the apps/waozi/dew build directory")
+    parser.add_argument("build", help="the ../waozi/dew build directory")
     args = parser.parse_args()
     manifest = Path(__file__).resolve().parent.parent / "ziran.toml"
     app = tomllib.loads(manifest.read_text())["app"]
@@ -36,7 +36,7 @@ def main() -> None:
     for path in (artifact, service):
         if not path.is_file():
             sys.exit(
-                f"missing {path}: run 'make -f apps/waozi/dew/Makefile web-service' first"
+                f"missing {path}: run 'make -f ../waozi/dew/Makefile web-service' first"
             )
     imports = re.search(r"^\s*import[\s(]", service.read_text(), re.MULTILINE)
     if imports:

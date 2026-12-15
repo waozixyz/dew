@@ -1,5 +1,5 @@
-# Run from the Tao checkout root. Included by apps/waozi/dew/Makefile.
-DEW := apps/waozi/dew
+# Run from the Tao checkout root. Included by ../waozi/dew/Makefile.
+DEW := ../waozi/dew
 
 .PHONY: web web-fixture web-service web-test
 
