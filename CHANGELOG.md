@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Present Dew's balance, top-up and invitation features in a concise README,
+  with developer details in linked documentation.
 - Load matching Dew app files after an update, even when the browser still has the previous startup script cached.
 
 - Show the Monero and other-coin payment cards after sign-in or through a top-up link. A signed-out visitor sees the price and one sign-in prompt, without repeated text.
