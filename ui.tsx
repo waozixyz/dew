@@ -493,7 +493,7 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
           <section className="mui-card mui-card-outlined dew-card">
             <h2 className="mui-h6">{copy.other_coin}</h2>
             <p className="dew-note">{copy.other_coin_body}</p>
-            {intent && intent.trocador ? (
+            {intent && intent.trocador && (
               <div>
                 <div className="dew-actions">
                   <button
@@ -505,17 +505,14 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
                 </div>
                 <p className="dew-note">{fill(copy.fee, String(dewAmount))}</p>
               </div>
-            ) : (
+            )}
+            {funding && !(intent && intent.trocador) && (
               <p>
-                {!funding
-                  ? current && current.addressState === "failed"
-                    ? copy.address_retry
-                    : copy.address_loading
-                  : fill(
-                      copy.minimum,
-                      String(minimum),
-                      DewFormat(10000000000, Piconero, "XMR")
-                    )}
+                {fill(
+                  copy.minimum,
+                  String(minimum),
+                  DewFormat(10000000000, Piconero, "XMR")
+                )}
               </p>
             )}
           </section>
