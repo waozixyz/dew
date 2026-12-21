@@ -1,4 +1,5 @@
 import { signal } from "ziran";
+import { Snackbar } from "ziran/mui/snackbar";
 import { systemTheme } from "ziran/mui/system";
 import { Topup } from "./client";
 import { createDewService, DewLaunch } from "./service";
@@ -155,11 +156,58 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
     review.value = undefined;
   }
 
-  function Status(props: { children: unknown }) {
+  function Note(props: { children: unknown }) {
+    return <p className="mui-alert mui-info dew-status">{props.children}</p>;
+  }
+
+  /** The current outcome of an invitation, or nothing. */
+  function referralNotice(): string {
+    const words = referralCopy(language.value);
+    const result = receipt.value;
+    return result.receiptID !== ""
+      ? fill(words.received, DewFormat(result.welcomeUnits))
+      : result.status === "pending"
+        ? words.pending
+        : result.status !== ""
+          ? words.failed
+          : "";
+  }
+
+  /** The payment data that could not be loaded, or nothing. */
+  function paymentProblem(): string {
+    const copy = topupCopy(language.value);
+    const current = view.value;
+    if (current === undefined || referralsOpen.value || !current.fundingAllowed) {
+      return "";
+    }
+    return current.addressState === "invalid"
+      ? copy.account_invalid
+      : current.addressState === "failed"
+        ? copy.address_retry
+        : current.rateFailed && !current.funding && !current.rates
+          ? fill(copy.node_retry, "10")
+          : "";
+  }
+
+  function Notices() {
+    const close = () => topupCopy(language.value).close;
     return (
-      <p className="mui-alert mui-info dew-status" role="status">
-        {props.children}
-      </p>
+      <div>
+        <Snackbar
+          id="dew-referral-status"
+          open={() => referralNotice() !== ""}
+          message={referralNotice}
+          closeLabel={close}
+          autoHideDuration={8000}
+        />
+        <Snackbar
+          id="dew-payment-problem"
+          open={() => paymentProblem() !== ""}
+          message={paymentProblem}
+          closeLabel={close}
+          autoHideDuration={8000}
+        />
+      </div>
     );
   }
 
@@ -280,17 +328,6 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
             )}
           </div>
         )}
-        {result.receiptID !== "" ? (
-          <p className="mui-alert mui-success dew-status" role="status">
-            {fill(words.received, DewFormat(result.welcomeUnits))}
-          </p>
-        ) : result.status === "pending" ? (
-          <Status>{words.pending}</Status>
-        ) : result.status !== "" ? (
-          <p className="mui-alert mui-error dew-status" role="status">
-            {words.failed}
-          </p>
-        ) : undefined}
       </section>
     );
   }
@@ -301,11 +338,7 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
     const words = referralCopy(language.value);
     const funding = current ? current.funding : undefined;
     if (current && current.addressState === "invalid") {
-      return (
-        <p className="mui-alert mui-error dew-status" role="status">
-          {copy.account_invalid}
-        </p>
-      );
+      return null;
     }
     const rate = funding
       ? funding.rate
@@ -339,9 +372,9 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
     return (
       <div className="dew-sections">
         {reference !== "" && funding && (
-          <Status>
+          <Note>
             {fill(copy.guest_for, funding.alias || funding.account)} {copy.guest_hint}
-          </Status>
+          </Note>
         )}
         <section className="mui-card mui-card-outlined dew-card">
           <h2 className="mui-h6">{copy.how_much}</h2>
@@ -377,9 +410,7 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
           </div>
           <p className="dew-quote">
             {!rate
-              ? current && current.rateFailed
-                ? fill(copy.node_retry, "10")
-                : copy.loading_rate
+              ? ""
               : atomic > 0
                 ? fill(
                     copy.amount,
@@ -394,7 +425,7 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
           <section className="mui-card mui-card-outlined dew-card">
             <h2 className="mui-h6">{copy.pay_monero}</h2>
             <p className="dew-note">{copy.any_amount}</p>
-            {intent ? (
+            {intent && (
               <div>
                 <p className="dew-address">{intent.address}</p>
                 <div className="dew-actions">
@@ -418,12 +449,6 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
                   {fill(copy.confirmations, String(confirmed), String(confirmed * 2))}
                 </p>
               </div>
-            ) : (
-              <p>
-                {current && current.addressState === "failed"
-                  ? copy.address_retry
-                  : copy.address_loading}
-              </p>
             )}
             {current && current.addressState === "failed" && (
               <div className="dew-actions">
@@ -569,7 +594,7 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
           ) : fundingAllowed ? (
             <Payments current={current} />
           ) : (
-            <Status>{words.restricted}</Status>
+            <Note>{words.restricted}</Note>
           )}
           {!referralsOpen.value &&
             current &&
@@ -589,6 +614,7 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
               </section>
             )}
         </div>
+        <Notices />
       </main>
     );
   }

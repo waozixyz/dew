@@ -2,6 +2,7 @@ import { asciiLower } from "./model";
 
 // Copy shared with the standalone Dew screens.
 const english = {
+  close: "Close",
   language: "en",
   tagline:
     "One currency for every Waozi app. Top it up here with Monero or almost any other coin.",
@@ -50,6 +51,7 @@ const english = {
   fee: "Opens trocador.app in a new tab. Trocador adds its swap fee to what you pay, so %1 Dew arrive; whatever Monero arrives becomes Dew."
 };
 const german = {
+  close: "Schließen",
   language: "de",
   tagline:
     "Eine Währung für alle Waozi-Apps. Lade sie hier mit Monero oder fast jedem anderen Coin auf.",
@@ -101,6 +103,7 @@ const german = {
   fee: "Öffnet trocador.app in einem neuen Tab. Trocador schlägt seine Tauschgebühr auf deinen Betrag auf, damit %1 Dew ankommen; jedes ankommende Monero wird zu Dew."
 };
 const spanish = {
+  close: "Cerrar",
   language: "es",
   tagline:
     "Una moneda para todas las apps de Waozi. Recárgala aquí con Monero o casi cualquier otra moneda.",
