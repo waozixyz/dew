@@ -1,5 +1,6 @@
 {
   "prepare": "zx_dew_host_prepare",
+  "dependencies": ["json"],
   "native": {
     "sources": [
       "native.c"

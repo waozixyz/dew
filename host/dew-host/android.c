@@ -5,7 +5,7 @@
    ContentProvider drives over IPC. */
 #include "ziran/host/android.h"
 #include "platform.h"
-#include "zx/json.h"
+#include "ziran/json/host.h"
 #include "zx/runtime.h"
 #include <android/asset_manager.h>
 #include <android/asset_manager_jni.h>
@@ -126,9 +126,12 @@ int dew_http_perform(const char *method, const char *url, const char *const head
   if (envelope.type != ZX_STRING) {
     return 0;
   }
-  ZxValue parsed = zx_json_parse(&machine, envelope, 1);
-  ZxValue status = field(parsed, "status");
-  ZxValue reply = field(parsed, "body");
+  ZiranJsonHostResult parsed = ziran_json_host_read(&machine, envelope);
+  if (parsed.error) {
+    return 0;
+  }
+  ZxValue status = field(parsed.value, "status");
+  ZxValue reply = field(parsed.value, "body");
   if (status.type != ZX_NUMBER || status.number < 200 || status.number > 599) {
     return 0;
   }

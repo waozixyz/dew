@@ -5,7 +5,7 @@
    platform.h. The exchanged protocol is the JSON operation contract in
    dew/host.ts. */
 #include "ziran/host/services.h"
-#include "zx/json.h"
+#include "ziran/json/host.h"
 #include "platform.h"
 #ifndef __ANDROID__
 #include <curl/curl.h>
@@ -82,7 +82,7 @@ typedef struct {
   int receipt_done;
 } DewState;
 
-/* ---------- small ZX JSON helpers ---------- */
+/* ---------- host protocol values ---------- */
 
 static ZxValue field(ZxRuntime *r, ZxValue object, const char *name) {
   return object.type == ZX_OBJECT ? zx_get(r, object, zx_utf8(r, name)) : zx_void();
@@ -104,7 +104,11 @@ static int equal(ZxValue value, const char *text) {
 static ZxValue reply(ZxRuntime *r, const char *state, double code, ZxValue body) {
   ZxValue keys[] = {zx_utf8(r, "state"), zx_utf8(r, "code"), zx_utf8(r, "body")};
   ZxValue values[] = {zx_utf8(r, state), zx_number(code), body};
-  return zx_json_stringify(r, zx_object(r, keys, values, 3));
+  ZiranJsonHostResult encoded = ziran_json_host_write(r, zx_object(r, keys, values, 3));
+  if (encoded.error) {
+    zx_error("cannot encode Dew reply: %s", encoded.error);
+  }
+  return encoded.value;
 }
 
 static ZxValue reply_done(ZxRuntime *r, double code, ZxValue body) {
@@ -123,8 +127,9 @@ static ZxValue parsed_body(ZxRuntime *r, const char *body, size_t length) {
   if (!length || length >= BODY_MAX) {
     return zx_null();
   }
-  ZxValue parsed = zx_json_parse(r, zx_utf8_bytes(r, body, length), 1);
-  return zx_truth(field(r, parsed, "ok")) ? field(r, parsed, "value") : zx_null();
+  ZiranJsonHostResult parsed =
+      ziran_json_host_read(r, zx_utf8_bytes(r, body, length));
+  return parsed.error ? zx_null() : parsed.value;
 }
 
 static char *text_arg(ZxRuntime *r, ZxValue value, size_t limit) {
@@ -809,13 +814,21 @@ static ZxValue op_profile(ZxRuntime *r) {
   ZxValue values[] = {zx_utf8(r, connected ? keys.account_id : ""),
                       connected ? profile_name(r) : zx_utf8(r, ""), language_env(r),
                       zx_utf8(r, "linux")};
-  return zx_json_stringify(r, zx_object(r, keys_list, values, 4));
+  ZiranJsonHostResult encoded = ziran_json_host_write(r, zx_object(r, keys_list, values, 4));
+  if (encoded.error) {
+    zx_error("cannot encode Dew profile: %s", encoded.error);
+  }
+  return encoded.value;
 }
 
 static ZxValue op_launch(ZxRuntime *r) {
   ZxValue keys[] = {zx_utf8(r, "path"), zx_utf8(r, "query")};
   ZxValue values[] = {zx_utf8(r, ""), zx_object(r, NULL, NULL, 0)};
-  return zx_json_stringify(r, zx_object(r, keys, values, 2));
+  ZiranJsonHostResult encoded = ziran_json_host_write(r, zx_object(r, keys, values, 2));
+  if (encoded.error) {
+    zx_error("cannot encode Dew launch: %s", encoded.error);
+  }
+  return encoded.value;
 }
 
 static double balance_units(DewState *state, const char *owner) {
@@ -833,7 +846,11 @@ static ZxValue op_balance(ZxRuntime *r, DewState *state, ZxValue data) {
   free(owner);
   ZxValue keys_list[] = {zx_utf8(r, "connected"), zx_utf8(r, "units")};
   ZxValue values[] = {zx_boolean(connected), zx_number(units)};
-  return zx_json_stringify(r, zx_object(r, keys_list, values, 2));
+  ZiranJsonHostResult encoded = ziran_json_host_write(r, zx_object(r, keys_list, values, 2));
+  if (encoded.error) {
+    zx_error("cannot encode Dew balance: %s", encoded.error);
+  }
+  return encoded.value;
 }
 
 static void balance_cache(DewState *state, const char *owner, ZxRuntime *r,
@@ -1208,11 +1225,11 @@ static ZxValue call(ZxRuntime *r, void *state_pointer, ZxValue input) {
   if (input.type != ZX_STRING) {
     return reply_unavailable(r);
   }
-  ZxValue parsed = zx_json_parse(r, input, 1);
-  if (!zx_truth(field(r, parsed, "ok"))) {
+  ZiranJsonHostResult parsed = ziran_json_host_read(r, input);
+  if (parsed.error) {
     return reply_unavailable(r);
   }
-  ZxValue request = field(r, parsed, "value");
+  ZxValue request = parsed.value;
   ZxValue operation = field(r, request, "operation");
   ZxValue data = field(r, request, "data");
   if (equal(operation, "launch")) {

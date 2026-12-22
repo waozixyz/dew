@@ -4,6 +4,8 @@
 
 - Show invitation results and payment-data problems as dismissible toasts at the top right. Remove the loading text.
 
+- Encode native and Android provider messages with the shared JSON host codec.
+
 - Present Dew's balance, top-up and invitation features in a concise README,
   with developer details in linked documentation.
 - Load matching Dew app files after an update, even when the browser still has the previous startup script cached.

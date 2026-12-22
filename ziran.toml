@@ -6,6 +6,7 @@ sequence = 10
 service = "build/dew-cli"
 
 [dependencies]
+"ziran/json" = "latest"
 "ziran/app" = "latest"
 "ziran/host" = "latest"
 "ziran/mui" = "latest"
