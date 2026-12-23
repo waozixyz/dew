@@ -107,6 +107,8 @@ const receipt = {
   welcome_receipt_id: "fixture-welcome"
 };
 
+let asked = 0;
+
 export const fixtureHost: DewHost = {
   account: {
     profile: () => ({
@@ -145,8 +147,31 @@ export const fixtureHost: DewHost = {
           ]
         });
       }
+      if (request.path === "/api/v1/tokens/purchases/paypal") {
+        return done({
+          available: true,
+          minimum_dew: 100,
+          maximum_dew: 5000,
+          orders: [
+            {
+              id: "0123456789abcdef0123456789abcdef",
+              status: "credited",
+              dew: 200,
+              usd_cents: 2400,
+              created_at: "2026-12-09T00:00:00Z"
+            }
+          ]
+        });
+      }
       return { state: "unavailable", code: 0, body: null };
-    }
+    },
+    payPal: (_owner, purchase) => {
+      asked = purchase.dew;
+      return { state: "pending", code: 0, body: null };
+    },
+    // The first try opens PayPal, a later one of 5000 Dew is over the limit.
+    payPalStatus: () =>
+      asked === 5000 ? { state: "done", code: 429, body: null } : done(null)
   },
   balance: {
     read: () => ({ connected: true, units: fixtureUnits }),

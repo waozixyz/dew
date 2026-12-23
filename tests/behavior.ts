@@ -8,6 +8,7 @@ import {
   fields,
   otherCoinMinimum,
   packAtomic,
+  payPalCents,
   parseAccount,
   dewAtLeast,
   parseDeposits,
@@ -30,6 +31,9 @@ let welcomeReceipt = false;
 let claims = 0;
 let refreshes = 0;
 let transfers = 0;
+let payPalAnswer: { state: string; code: number; body: unknown } = pending();
+let payPalAsked: unknown = null;
+let payPalStatus = "pending";
 const quote = JSON.parse(
   '{"xmr_usd_cents":59078,"xmr_atomic_units":1000000000000,"token_units":10000000000}'
 ) as unknown;
@@ -115,6 +119,23 @@ const dew = createDew(
         transfers++;
         return ok(funding);
       }
+      if (request.path === "/api/v1/tokens/purchases/paypal") {
+        return ok({
+          available: true,
+          minimum_dew: 100,
+          maximum_dew: 5000,
+          orders: [
+            {
+              id: "ab".repeat(16),
+              status: payPalStatus,
+              dew: 100,
+              usd_cents: 591,
+              created_at: "2026-12-23T10:00:00Z"
+            },
+            { id: "not an id", status: "credited", dew: 100, usd_cents: 591 }
+          ]
+        });
+      }
       if (request.path === "/api/v1/tokens/purchases/monero/deposits") {
         return ok({
           deposits: [
@@ -127,6 +148,13 @@ const dew = createDew(
           ]
         });
       }
+    }
+    if (operation === "paypal") {
+      payPalAsked = input.purchase;
+      return pending();
+    }
+    if (operation === "paypal-status") {
+      return payPalAnswer;
     }
     if (operation === "accept") {
       expect(
@@ -213,6 +241,60 @@ expect(
 expect(
   dew.topup(2000, 100, direct, "fixture").funding?.alias === "Fixture alias",
   "guest recipient lookup"
+);
+
+// PayPal: the price is rounded up, the outcome comes only from the node.
+expect(
+  topup.payPal?.payments.length === 1 &&
+    topup.payPal.payments[0].day === "2026-12-23" &&
+    topup.payPalState === "",
+  "the PayPal offer lists valid payments"
+);
+expect(
+  payPalCents(100, { rate, usdCents: 35460 }) === 355 &&
+    payPalCents(500, { rate, usdCents: 35460 }) === 1773 &&
+    payPalCents(5000, { rate, usdCents: 35460 }) === 17730 &&
+    payPalCents(100, { rate, usdCents: 0 }) === -1,
+  "PayPal prices match the node's"
+);
+dew.buyWithPayPal(99, "de");
+dew.buyWithPayPal(5001, "de");
+expect(payPalAsked === null, "amounts outside the PayPal range are not sent");
+dew.buyWithPayPal(100, "de-DE");
+expect(
+  JSON.stringify(payPalAsked) === '{"dew":100,"usd_cents":591,"language":"de"}' &&
+    dew.topup(2100, 100, direct).payPalState === "opening",
+  "the purchase carries the shown price"
+);
+for (const [code, state] of [
+  [201, ""],
+  [409, "price"],
+  [429, "limit"],
+  [502, "failed"]
+] as [number, string][]) {
+  dew.buyWithPayPal(100, "de");
+  payPalAnswer = { state: "done", code, body: null };
+  expect(
+    dew.topup(2200, 100, direct).payPalState === state,
+    "PayPal answer " + String(code)
+  );
+}
+const refreshed = refreshes;
+payPalStatus = "credited";
+expect(
+  dew.topup(2300, 100, direct).payPal?.payments[0].status === "pending" &&
+    refreshes === refreshed,
+  "PayPal is not asked in every frame"
+);
+expect(
+  dew.topup(30000, 100, direct).payPal?.payments[0].status === "credited" &&
+    refreshes === refreshed + 1,
+  "a settled payment refreshes the balance"
+);
+expect(
+  dew.topup(30100, 100, referralPrefill("/", { platform: "play" })).payPal ===
+    undefined && dew.topup(30200, 100, direct, "fixture").payPal === undefined,
+  "no PayPal in store editions or for guests"
 );
 
 const store = referralPrefill("/invite/TEST_CODE", { app: "inbe", platform: "play" });

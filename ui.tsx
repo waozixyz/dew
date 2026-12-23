@@ -13,8 +13,10 @@ import {
   amount,
   balanceText,
   dewAtLeast,
+  dollars as dollarText,
   fields,
   packAtomic,
+  payPalCents,
   text,
   topupIntent,
   typedDew,
@@ -27,7 +29,6 @@ import "ziran/mui/foundation.css";
 import "ziran/mui/typography.css";
 import "ziran/mui/controls.css";
 import "ziran/mui/surfaces.css";
-import "ziran/mui/platform.css";
 import "./dew.css";
 
 // Dew's own surfaces for each scheme. The header keeps its colors in both.
@@ -180,13 +181,19 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
     if (current === undefined || referralsOpen.value || !current.fundingAllowed) {
       return "";
     }
-    return current.addressState === "invalid"
-      ? copy.account_invalid
-      : current.addressState === "failed"
-        ? copy.address_retry
-        : current.rateFailed && !current.funding && !current.rates
-          ? fill(copy.node_retry, "10")
-          : "";
+    return current.payPalState === "price"
+      ? copy.paypal_price
+      : current.payPalState === "limit"
+        ? copy.paypal_limit
+        : current.payPalState === "failed"
+          ? copy.paypal_error
+          : current.addressState === "invalid"
+            ? copy.account_invalid
+            : current.addressState === "failed"
+              ? copy.address_retry
+              : current.rateFailed && !current.funding && !current.rates
+                ? fill(copy.node_retry, "10")
+                : "";
   }
 
   function Notices() {
@@ -332,6 +339,67 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
     );
   }
 
+  function PayPalCard(props: { current: Topup; dew: number }) {
+    const { current, dew: size } = props;
+    const copy = topupCopy(language.value);
+    const offer = current.payPal;
+    if (!offer || (!offer.available && offer.payments.length === 0)) {
+      return null;
+    }
+    const cents =
+      current.rates && size >= offer.minimumDew && size <= offer.maximumDew
+        ? payPalCents(size, current.rates)
+        : -1;
+    return (
+      <section className="mui-card mui-card-outlined dew-card" id="dew-paypal">
+        <h2 className="mui-h6">{copy.pay_paypal}</h2>
+        {offer.available && cents > 0 && (
+          <div className="dew-actions">
+            <button
+              className="mui-filled"
+              disabled={current.payPalState === "opening"}
+              onClick={() => dew.buyWithPayPal(size, language.value)}
+            >
+              {fill(copy.paypal_buy, dollarText(cents))}
+            </button>
+          </div>
+        )}
+        {offer.available && cents <= 0 && (
+          <p className="dew-note">
+            {fill(
+              copy.paypal_range,
+              String(offer.minimumDew),
+              String(offer.maximumDew)
+            )}
+          </p>
+        )}
+        {offer.payments.length > 0 && (
+          <div>
+            <h3 className="mui-subtitle2">{copy.activity}</h3>
+            <ul className="dew-list">
+              {offer.payments.map((payment) => {
+                const template =
+                  payment.status === "credited"
+                    ? copy.paypal_credited
+                    : payment.status === "refunded"
+                      ? copy.paypal_refunded
+                      : payment.status === "failed"
+                        ? copy.paypal_failed
+                        : copy.paypal_pending;
+                return (
+                  <li key={payment.id}>
+                    {payment.day}{" "}
+                    {fill(template, dollarText(payment.cents), String(payment.dew))}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
+      </section>
+    );
+  }
+
   function Payments(props: { current: Topup | undefined }) {
     const current = props.current;
     const copy = topupCopy(language.value);
@@ -421,6 +489,7 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
             {dollars !== "" && " · " + fill(copy.about, dollars)}
           </p>
         </section>
+        {current && <PayPalCard current={current} dew={dewAmount} />}
         {paying && (
           <section className="mui-card mui-card-outlined dew-card">
             <h2 className="mui-h6">{copy.pay_monero}</h2>

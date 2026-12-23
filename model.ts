@@ -194,6 +194,57 @@ export function parseRates(value: unknown): Rates | undefined {
     : undefined;
 }
 
+export type PayPalPayment = {
+  id: string;
+  status: string;
+  dew: number;
+  cents: number;
+  day: string;
+};
+export type PayPal = {
+  available: boolean;
+  minimumDew: number;
+  maximumDew: number;
+  payments: PayPalPayment[];
+};
+
+export function parsePayPal(value: unknown): PayPal | undefined {
+  const data = fields(value);
+  const minimumDew = amount(data.minimum_dew);
+  const maximumDew = amount(data.maximum_dew);
+  if (!Array.isArray(data.orders) || minimumDew <= 0 || maximumDew < minimumDew) {
+    return undefined;
+  }
+  const payments: PayPalPayment[] = [];
+  const orders = data.orders as unknown[];
+  for (let i = 0; i < orders.length && i < 3; i++) {
+    const order = fields(orders[i]);
+    const id = text(order.id);
+    const dew = amount(order.dew);
+    const cents = amount(order.usd_cents);
+    if (usesAlphabet(id, "0123456789abcdef", 32, 32) && dew > 0 && cents > 0) {
+      payments.push({
+        id,
+        status: text(order.status),
+        dew,
+        cents,
+        day: isoDay(text(order.created_at))
+      });
+    }
+  }
+  return { available: data.available === true, minimumDew, maximumDew, payments };
+}
+
+/** The Dew's price in whole US cents, rounded up like the node does. */
+export function payPalCents(dew: number, rates: Rates): number {
+  const atomic = packAtomic(dew, rates.rate);
+  if (atomic <= 0 || rates.usdCents <= 0) {
+    return -1;
+  }
+  const common = divisor(rates.usdCents, Piconero);
+  return ceilProduct(atomic, rates.usdCents / common, Piconero / common);
+}
+
 export function parseFunding(value: unknown, owner: string): Funding | undefined {
   const data = fields(value);
   const account = text(data.account_id);
@@ -242,6 +293,16 @@ export type Deposit = {
   day: string;
 };
 
+/** The day of an ISO time, or nothing. */
+function isoDay(stamp: string): string {
+  const day = stamp.slice(0, 10);
+  const valid =
+    day.charAt(4) === "-" &&
+    day.charAt(7) === "-" &&
+    usesAlphabet(day.slice(0, 4) + day.slice(5, 7) + day.slice(8), "0123456789", 8, 8);
+  return valid ? day : "";
+}
+
 export function parseDeposits(value: unknown): Deposit[] | undefined {
   const data = fields(value);
   if (!Array.isArray(data.deposits)) {
@@ -262,22 +323,12 @@ export function parseDeposits(value: unknown): Deposit[] | undefined {
     if (stamp.length < 10) {
       stamp = text(raw.first_seen_at);
     }
-    const day = stamp.slice(0, 10);
-    const validDay =
-      day.charAt(4) === "-" &&
-      day.charAt(7) === "-" &&
-      usesAlphabet(
-        day.slice(0, 4) + day.slice(5, 7) + day.slice(8),
-        "0123456789",
-        8,
-        8
-      );
     result.push({
       atomic,
       units: Math.max(0, units),
       confirmations,
       status,
-      day: validDay ? day : ""
+      day: isoDay(stamp)
     });
     if (result.length === 3) {
       break;
@@ -348,13 +399,17 @@ export function usdValue(atomic: number, usdCents: number): string {
   }
   const common = divisor(usdCents, Piconero);
   const cents = Math.floor((atomic * (usdCents / common)) / (Piconero / common));
-  return cents > 0
-    ? "$" +
-        String(Math.floor(cents / 100)) +
-        "." +
-        (cents % 100 < 10 ? "0" : "") +
-        String(cents % 100)
-    : "";
+  return cents > 0 ? dollars(cents) : "";
+}
+
+export function dollars(cents: number): string {
+  return (
+    "$" +
+    String(Math.floor(cents / 100)) +
+    "." +
+    (cents % 100 < 10 ? "0" : "") +
+    String(cents % 100)
+  );
 }
 
 export type TopupIntent = {

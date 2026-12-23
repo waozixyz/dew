@@ -72,10 +72,19 @@ def payments(browser, origin, shot):
     press_button(browser, '1000 Dew')
     wait_text(browser, '1000 Dew = 0.2 XMR', 'pack button reprices')
     wait_text(browser, 'Buy 1000 Dew with another coin', 'other-coin handoff above the floor')
+    wait_text(browser, 'Pay $120.00 with PayPal', 'PayPal price of the chosen pack')
+    wait_text(browser, '2026-12-09 $24.00 · 200 Dew added', 'settled PayPal payment')
+    browser.fill('#dew-amount', '99')
+    wait_text(browser, '100 to 5000 Dew.', 'PayPal range below its minimum')
+    press_button(browser, '5000 Dew')
+    wait_text(browser, 'Pay $600.00 with PayPal', 'PayPal price of the largest pack')
+    press_button(browser, 'Pay $600.00 with PayPal')
+    browser.wait(lambda: 'the most PayPal takes' in browser.evaluate('document.body.textContent'),
+                 20, 'PayPal limit message')
     if shot:
         browser.screenshot(shot)
         print(f'fixture screenshot saved to {shot}')
-    print('Local browser tests: balance, rate, address, confirmations, deposits, floors and handoff')
+    print('Local browser tests: balance, rate, address, confirmations, deposits, floors, handoff and PayPal')
 
 
 def referrals(browser, origin):

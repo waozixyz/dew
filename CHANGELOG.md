@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Pay for Dew with PayPal on the web, where the node offers it.
+
 - Show invitation results and payment-data problems as dismissible toasts at the top right. Remove the loading text.
 
 - Encode native and Android provider messages with the shared JSON host codec.

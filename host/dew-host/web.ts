@@ -15,6 +15,8 @@ const ENTITY = "https://entity.waozi.xyz/";
 const PLAN_PATH = "/api/v1/storage/plan";
 const ADDRESS_PATH = "/api/v1/tokens/purchases/monero/address";
 const DEPOSITS_PATH = "/api/v1/tokens/purchases/monero/deposits";
+const PAYPAL_PATH = "/api/v1/tokens/purchases/paypal";
+const PAYPAL_PAGE = "https://www.paypal.com/";
 const RATES_PATH = "/api/v1/rates";
 const REFERRALS_PATH = "/api/v1/referrals";
 const REWARDS_PATH = "/api/v1/rewards";
@@ -528,6 +530,32 @@ export function prepare() {
     return bearer(keys, "POST", REFERRALS_PATH + "/claim", body);
   }
 
+  // The node creates the purchase and names PayPal's page for it. The browser
+  // goes there in the same tab, and PayPal sends it back to Dew.
+  async function runPayPal(owner: string, body: string): Promise<Reply> {
+    const keys = keysFor(owner);
+    if (!keys) {
+      return unavailableReply;
+    }
+    const reply = await bearer(keys, "POST", PAYPAL_PATH, body);
+    if (reply.state !== "done" || reply.code !== 201) {
+      return reply;
+    }
+    const answer = (reply.body ?? {}) as Record<string, unknown>;
+    const page = text(answer["pay_url"]);
+    if (
+      !page.startsWith(PAYPAL_PAGE) ||
+      page.length > 2048 ||
+      /[\u0000-\u0020\u007f-\uffff]/.test(page) ||
+      disposed ||
+      !keysFor(owner)
+    ) {
+      return unavailableReply;
+    }
+    location.assign(page);
+    return done(201, null);
+  }
+
   async function runClaim(owner: string, reward: string): Promise<Reply> {
     const keys = keysFor(owner);
     if (!keys) {
@@ -601,6 +629,9 @@ export function prepare() {
     if (operation === "referral-status") {
       return results.get("accept:" + owner) ?? pendingReply;
     }
+    if (operation === "paypal-status") {
+      return results.get("paypal:" + owner) ?? pendingReply;
+    }
     if (operation === "claim-status") {
       return results.get("claim:" + owner) ?? pendingReply;
     }
@@ -670,7 +701,7 @@ export function prepare() {
         !isHex(owner, 64) ||
         text(request["method"]) !== "GET" ||
         text(request["body"]) !== "" ||
-        ![PLAN_PATH, ADDRESS_PATH, DEPOSITS_PATH].includes(target)
+        ![PLAN_PATH, ADDRESS_PATH, DEPOSITS_PATH, PAYPAL_PATH].includes(target)
       ) {
         return unavailableReply;
       }
@@ -710,6 +741,18 @@ export function prepare() {
       }
       return submit("accept:" + owner, () =>
         runAccept(owner, code, text(data["sourceApp"]))
+      );
+    }
+    if (operation === "paypal") {
+      const purchase = (data["purchase"] ?? {}) as Record<string, unknown>;
+      const dew = integer(purchase["dew"], 1, 9999999);
+      const cents = integer(purchase["usd_cents"], 1, 10000000);
+      const language = text(purchase["language"]);
+      if (!isHex(owner, 64) || dew < 0 || cents < 0 || !/^[a-z]{0,2}$/.test(language)) {
+        return unavailableReply;
+      }
+      return submit("paypal:" + owner, () =>
+        runPayPal(owner, JSON.stringify({ dew, usd_cents: cents, language }))
       );
     }
     if (operation === "claim") {

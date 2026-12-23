@@ -45,7 +45,8 @@ The Tao entry binds `service("dew-host")` and exchanges JSON strings `{ "operati
 | `launch` | Optional startup `{path,query}`. Supply decoded query fields such as `account`, `lang`, `ref`, `app` and `platform`. |
 | `profile`, `signin`, `profile-open` | Read `{accountID,name,language,platform}` or open the host sign-in/profile. |
 | `balance`, `refresh` | `{owner}`. Read `{connected,units}` or request a fresh balance, with duplicate background requests coalesced by the host. |
-| `signed` | `{owner,request:{method,path,body}}`. Authenticated storage-plan, personal address and deposit reads. |
+| `signed` | `{owner,request:{method,path,body}}`. Authenticated storage-plan, personal address, deposit and PayPal payment reads. |
+| `paypal`, `paypal-status` | `{owner,purchase:{dew,usd_cents,language}}` creates a PayPal purchase on the node and sends the browser to PayPal's page. `{owner}` reads the outcome. Only the browser provider has them, and PayPal shows only where the node offers it. |
 | `public` | `{method,path,body}`. Read the Waozi node rates or a public Monero recipient address. |
 | `referrals` | `{owner,cursor}`. Return `{summary,page}` from the referrals service. The first cursor is empty. Summary and page are the parsed Mesh referral responses. |
 | `accept`, `referral-status` | `{owner,code,sourceApp,platform}` for explicit acceptance, `{owner}` to poll the result. Keep retries idempotent on the server. |

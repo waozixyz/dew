@@ -8,6 +8,7 @@ export type Profile = {
   platform: string;
 };
 export type Request = { method: string; path: string; body: string };
+export type PayPalPurchase = { dew: number; usd_cents: number; language: string };
 export type Response = { state: string; code: number; body: unknown };
 
 export interface AccountProvider {
@@ -15,6 +16,9 @@ export interface AccountProvider {
   signIn: () => void;
   openProfile: (owner: string) => void;
   signedRequest: (owner: string, request: Request) => Response;
+  /** Opens PayPal for a purchase. Only the browser host does it. */
+  payPal: (owner: string, purchase: PayPalPurchase) => Response;
+  payPalStatus: (owner: string) => Response;
 }
 
 export interface BalanceProvider {
@@ -75,7 +79,10 @@ export function hostFromCall(call: CallHost): DewHost {
         call("profile-open", { owner });
       },
       signedRequest: (owner: string, request: Request) =>
-        response(call("signed", { owner, request }))
+        response(call("signed", { owner, request })),
+      payPal: (owner: string, purchase: PayPalPurchase) =>
+        response(call("paypal", { owner, purchase })),
+      payPalStatus: (owner: string) => response(call("paypal-status", { owner }))
     },
     balance: {
       read: (owner: string) => {

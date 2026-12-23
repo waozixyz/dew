@@ -4,6 +4,7 @@ import {
   Deposit,
   DewAccount,
   Funding,
+  PayPal,
   Rates,
   TopupIntent,
   accountID,
@@ -14,7 +15,9 @@ import {
   parseAccount,
   parseDeposits,
   parseFunding,
+  parsePayPal,
   parseRates,
+  payPalCents,
   text,
   topupIntent,
   usesAlphabet
@@ -39,6 +42,9 @@ export type Topup = {
   intent: TopupIntent | undefined;
   fundingAllowed: boolean;
   addressState: string;
+  payPal: PayPal | undefined;
+  /** "", "opening", "price", "limit" or "failed". */
+  payPalState: string;
 };
 export type RewardStatus = {
   status: string;
@@ -49,6 +55,7 @@ export type RewardStatus = {
 };
 const addressPath = "/api/v1/tokens/purchases/monero/address";
 const depositsPath = "/api/v1/tokens/purchases/monero/deposits";
+const payPalPath = "/api/v1/tokens/purchases/paypal";
 const planPath = "/api/v1/storage/plan";
 const ratesPath = "/api/v1/rates";
 
@@ -78,6 +85,10 @@ export function createDew(host: DewHost) {
   let guestFunding: Funding | undefined = undefined;
   let guestState = "";
   let retryWait = 10000;
+  let payPal: PayPal | undefined = undefined;
+  let payPalAt = 0;
+  let payPalState = "";
+  let payPalSettled = "";
   let receipt: ReferralReceipt = { status: "", welcomeUnits: 0, receiptID: "" };
 
   function profile(): Profile {
@@ -99,6 +110,10 @@ export function createDew(host: DewHost) {
       depositsAt = 0;
       addressState = "";
       retryWait = 10000;
+      payPal = undefined;
+      payPalAt = 0;
+      payPalState = "";
+      payPalSettled = "";
     }
     return value;
   }
@@ -123,6 +138,73 @@ export function createDew(host: DewHost) {
     }
     accountAt = 0;
     return "queued";
+  }
+  /** Reads the PayPal offer and the outcome of the payments made with it. */
+  function pollPayPal(now: number): void {
+    if (payPalState === "opening") {
+      finishPayPal(host.account.payPalStatus(owner));
+    }
+    if (now < payPalAt) {
+      return;
+    }
+    const response = host.account.signedRequest(owner, get(payPalPath));
+    if (response.state === "pending") {
+      return;
+    }
+    payPalAt = now + 20000;
+    const latest = succeeded(response) ? parsePayPal(response.body) : undefined;
+    if (!latest) {
+      return;
+    }
+    const known = payPal !== undefined;
+    let settled = "";
+    for (let i = 0; i < latest.payments.length; i++) {
+      settled += latest.payments[i].id + latest.payments[i].status + " ";
+    }
+    if (known && settled !== payPalSettled) {
+      refresh();
+    }
+    payPal = latest;
+    payPalSettled = settled;
+  }
+  function finishPayPal(answer: Response): void {
+    if (answer.state === "pending") {
+      return;
+    }
+    // A good answer has already sent the browser to PayPal.
+    payPalState = succeeded(answer)
+      ? ""
+      : answer.code === 409
+        ? "price"
+        : answer.code === 429
+          ? "limit"
+          : "failed";
+    if (answer.code === 409) {
+      ratesAt = 0;
+    }
+    payPalAt = 0;
+  }
+  function buyWithPayPal(dew: number, language: string): void {
+    profile();
+    if (
+      owner === "" ||
+      payPalState === "opening" ||
+      !rates ||
+      !payPal ||
+      !payPal.available ||
+      dew < payPal.minimumDew ||
+      dew > payPal.maximumDew
+    ) {
+      return;
+    }
+    payPalState = "opening";
+    finishPayPal(
+      host.account.payPal(owner, {
+        dew,
+        usd_cents: payPalCents(dew, rates),
+        language: language.slice(0, 2)
+      })
+    );
   }
   function topup(
     now: number,
@@ -187,6 +269,11 @@ export function createDew(host: DewHost) {
         depositsAt = now + 20000;
       }
     }
+    const payPalAllowed =
+      owner !== "" && reference === "" && fundingAllowed && active.platform === "web";
+    if (payPalAllowed) {
+      pollPayPal(now);
+    }
     if (reference !== guestReference) {
       guestReference = reference;
       guestFunding = undefined;
@@ -231,7 +318,9 @@ export function createDew(host: DewHost) {
         ? topupIntent(recipient, dew, active.language, fundingAllowed)
         : undefined,
       fundingAllowed,
-      addressState: reference !== "" ? guestState : addressState
+      addressState: reference !== "" ? guestState : addressState,
+      payPal: payPalAllowed ? payPal : undefined,
+      payPalState: payPalAllowed ? payPalState : ""
     };
   }
   function retry(): void {
@@ -393,6 +482,7 @@ export function createDew(host: DewHost) {
     balance,
     refresh,
     topup,
+    buyWithPayPal,
     retry,
     reviewReferral,
     acceptReferral,
