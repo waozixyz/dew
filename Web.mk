@@ -1,5 +1,4 @@
-# Run from the Tao checkout root. Included by ../waozi/dew/Makefile.
-DEW := ../waozi/dew
+# Included by the Dew Makefile, which defines DEW relative to the SDK.
 
 .PHONY: web web-fixture web-service web-test
 
