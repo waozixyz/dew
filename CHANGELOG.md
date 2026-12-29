@@ -4,6 +4,8 @@
 
 - Keep the Dew window responsive on Linux while it talks to the node, also when offline.
 
+- Read button labels in their intended colors on Linux, without an empty bar while the price is unknown.
+
 - Read balances, deposits, invitations and rewards of a signed-in account on Linux.
 
 - Show invitation results and payment-data problems as dismissible toasts at the top right. Remove the loading text.

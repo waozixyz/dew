@@ -476,18 +476,18 @@ export function createDewView(host: DewHost, launch: DewLaunch) {
               }}
             />
           </div>
-          <p className="dew-quote">
-            {!rate
-              ? ""
-              : atomic > 0
+          {rate && (
+            <p className="dew-quote">
+              {atomic > 0
                 ? fill(
                     copy.amount,
                     String(dewAmount),
                     DewFormat(atomic, Piconero, "XMR")
                   )
                 : copy.choose_amount}
-            {dollars !== "" && " · " + fill(copy.about, dollars)}
-          </p>
+              {dollars !== "" && " · " + fill(copy.about, dollars)}
+            </p>
+          )}
         </section>
         {current && <PayPalCard current={current} dew={dewAmount} />}
         {paying && (

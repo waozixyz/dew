@@ -77,8 +77,10 @@
 .dew-hero .dew-actions {
   margin-top: 20px;
 }
-.dew .dew-hero-main {
+/* These win over the colors that MUI gives filled buttons in the Linux look. */
+.dew .dew-hero .dew-actions button.dew-hero-main:enabled {
   appearance: none;
+  border-radius: 24px;
   border-color: #7fdcf5;
   background: #7fdcf5;
   color: #082a36;
@@ -129,7 +131,7 @@
 .dew-packs button {
   min-width: 96px;
 }
-.dew .dew-packs button[aria-pressed="true"] {
+.dew .dew-card .dew-packs button:enabled[aria-pressed="true"] {
   appearance: none;
   border-color: var(--mui-primary-main);
   background: var(--mui-primary-main);
