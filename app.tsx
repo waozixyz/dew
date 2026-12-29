@@ -20,6 +20,8 @@ function launchData() {
   return fields(raw === undefined ? null : parseJson(raw).value);
 }
 
+// The window keeps drawing while the provider talks to the node.
+callHost(JSON.stringify({ operation: "background", data: null }));
 const view = createDewView(host, launchData());
 const App = view.App;
 

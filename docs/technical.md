@@ -53,6 +53,8 @@ The Tao entry binds `service("dew-host")` and exchanges JSON strings `{ "operati
 | `claim`, `claim-status` | `{owner,reward}` to start a reward claim and `{owner}` to read its status. |
 | `open`, `copy` | On Tao, `{url}` opens the user's chosen payment handoff and `{value}` copies the selected value. The PWA uses its browser APIs. |
 
+`background` moves the Linux provider's node requests to a worker thread. `app.tsx` calls it once, so the window keeps drawing: `signed`, `public` and `referrals` answer `pending` until a later identical request reads the result, `refresh` updates the balance that `balance` returns, and `accept` and `claim` are sent once and read through their status operations. The per-request endpoint and the Android provider leave it out and wait for each answer. `python3 tests/background.py` checks both against a slow local node.
+
 Network and claim replies use `{state,code,body}` with a parsed JSON body. `pending` means a host operation is in progress. `done` carries an HTTP status. Polling the same read must finish the original operation or read its completed result. No pending referral is automatically accepted or resubmitted. The balance refresh after a receipt re-reads the ledger. The node remains the only authority that grants, spends, or reverses Dew.
 
 ### `dew-host` provider contract
@@ -81,6 +83,7 @@ Run `ziran install` in the Dew directory before building. Run `ziran update` the
 make -f ../../waozi/dew/Makefile check        # tsc + ./ziran check app, fixture, consumer
 make -f ../../waozi/dew/Makefile build        # ./ziran build app.tsx -> build/dew.zx
 make -f ../../waozi/dew/Makefile fixture      # business-layer parity checks on node
+make -f ../../waozi/dew/Makefile background   # provider requests against a slow local node
 make -f ../../waozi/dew/Makefile native-run   # fixture app built --target native, run on a private Xvfb
 make -f ../../waozi/dew/Makefile web-test     # fixture app built --target web + browser tests
 make -f ../../waozi/dew/Makefile web          # the installed PWA with the dew-host web provider

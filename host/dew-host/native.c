@@ -1,14 +1,16 @@
 /* Dew host provider: the real operating-system side of the installed Dew
-   app. Synchronous requests to the Waozi node, ML-DSA-44 account signing
-   through OpenSSL, account documents under the user data directory,
-   clipboard writes and URL handoffs through the platform seams in
-   platform.h. The exchanged protocol is the JSON operation contract in
-   dew/host.ts. */
+   app. Requests to the Waozi node, which a window hands to a worker thread and
+   the per-request endpoint makes in place, ML-DSA-44 account signing through OpenSSL,
+   account documents under the user data directory, clipboard writes and URL handoffs
+   through the platform seams in platform.h. The exchanged protocol is the JSON
+   operation contract in dew/host.ts. */
 #include "ziran/host/services.h"
 #include "ziran/json/host.h"
 #include "platform.h"
 #ifndef __ANDROID__
 #include <curl/curl.h>
+#include <pthread.h>
+#include <stdatomic.h>
 #endif
 #include <errno.h>
 #include <fcntl.h>
@@ -27,7 +29,7 @@
 #define ADDRESS_PATH "/api/v1/tokens/purchases/monero/address"
 #define DEPOSITS_PATH "/api/v1/tokens/purchases/monero/deposits"
 #define RATES_PATH "/api/v1/rates"
-#define FRIENDS_PATH "/api/v1/friends"
+#define REFERRALS_PATH "/api/v1/referrals"
 #define REWARDS_PATH "/api/v1/rewards"
 #define HUB_URL "https://account.waozi.xyz/"
 #define ENTITY_URL "https://entity.waozi.xyz/?account="
@@ -63,19 +65,22 @@ __attribute__((weak)) int dew_clipboard_copy(const char *value) {
   return ok;
 }
 
+typedef struct DewWorker DewWorker;
+
 typedef struct {
+  DewWorker *worker; /* set in a window, which never waits for the network */
   char token[TOKEN_MAX];
   double expires_at;
-  char client_id[2 * ID_HEX + 1];
+  char client_id[ID_HEX + 1];
   int client_loaded;
-  char balance_owner[2 * ID_HEX + 1];
+  char balance_owner[ID_HEX + 1];
   double balance_units;
   int balance_known;
-  char claim_owner[2 * ID_HEX + 1];
+  char claim_owner[ID_HEX + 1];
   char claim_reward[128];
   double claim_units, claim_balance;
   int claim_credited, claim_done;
-  char receipt_owner[2 * ID_HEX + 1];
+  char receipt_owner[ID_HEX + 1];
   char *receipt_body;
   size_t receipt_length;
   long receipt_code;
@@ -127,8 +132,7 @@ static ZxValue parsed_body(ZxRuntime *r, const char *body, size_t length) {
   if (!length || length >= BODY_MAX) {
     return zx_null();
   }
-  ZiranJsonHostResult parsed =
-      ziran_json_host_read(r, zx_utf8_bytes(r, body, length));
+  ZiranJsonHostResult parsed = ziran_json_host_read(r, zx_utf8_bytes(r, body, length));
   return parsed.error ? zx_null() : parsed.value;
 }
 
@@ -218,7 +222,7 @@ static int write_document(const char *name, const char *text, size_t length) {
 /* ---------- account keys ---------- */
 
 typedef struct {
-  char account_id[2 * ID_HEX + 1];
+  char account_id[ID_HEX + 1];
   char public_key[PUB_HEX + 1];
   char private_key[PRIV_HEX + 1];
 } DewKeys;
@@ -317,7 +321,7 @@ static int keys_read(DewKeys *keys) {
   memcpy(keys->private_key, cursor, PRIV_HEX);
   keys->private_key[PRIV_HEX] = 0;
   unsigned char pub_bytes[PUBLIC_BYTES];
-  char digest[2 * ID_HEX + 1];
+  char digest[ID_HEX + 1];
   if (!decode_hex(keys->public_key, PUB_HEX, pub_bytes, sizeof pub_bytes) ||
       !sha256_hex(pub_bytes, sizeof pub_bytes, digest) ||
       strcmp(digest, keys->account_id)) {
@@ -383,10 +387,9 @@ static void client_load(DewState *state) {
     return;
   }
   state->client_loaded = 1;
-  char text[2 * ID_HEX + 2];
+  char text[ID_HEX + 2];
   size_t length = 0;
-  if (read_document("client-id", text, sizeof text, &length) == 1 &&
-      length == 2 * ID_HEX) {
+  if (read_document("client-id", text, sizeof text, &length) == 1 && length == ID_HEX) {
     int hex = 1;
     for (size_t i = 0; i < length; i++) {
       if (hex_byte((unsigned char)text[i]) < 0) {
@@ -394,8 +397,8 @@ static void client_load(DewState *state) {
       }
     }
     if (hex) {
-      memcpy(state->client_id, text, 2 * ID_HEX);
-      state->client_id[2 * ID_HEX] = 0;
+      memcpy(state->client_id, text, ID_HEX);
+      state->client_id[ID_HEX] = 0;
       return;
     }
   }
@@ -460,6 +463,17 @@ static size_t receive(char *bytes, size_t size, size_t count, void *state) {
 
 typedef DewHttpResult HttpResult;
 
+#ifndef __ANDROID__
+/* Ends the transfer of a window that is closing. */
+static atomic_int closing;
+
+static int transfer_progress(void *context, curl_off_t a, curl_off_t b, curl_off_t c,
+                             curl_off_t d) {
+  (void)context, (void)a, (void)b, (void)c, (void)d;
+  return atomic_load(&closing);
+}
+#endif
+
 static void http_free(HttpResult *result) {
   free(result->body);
   result->body = NULL;
@@ -496,6 +510,9 @@ __attribute__((weak)) int dew_http_perform(const char *method, const char *url,
   curl_easy_setopt(easy, CURLOPT_TIMEOUT, TIMEOUT_SECONDS);
   curl_easy_setopt(easy, CURLOPT_CONNECTTIMEOUT, 10L);
   curl_easy_setopt(easy, CURLOPT_FOLLOWLOCATION, 0L);
+  curl_easy_setopt(easy, CURLOPT_NOSIGNAL, 1L);
+  curl_easy_setopt(easy, CURLOPT_NOPROGRESS, 0L);
+  curl_easy_setopt(easy, CURLOPT_XFERINFOFUNCTION, transfer_progress);
   curl_easy_setopt(easy, CURLOPT_WRITEFUNCTION, receive);
   curl_easy_setopt(easy, CURLOPT_WRITEDATA, &transfer);
   if (strcmp(method, "GET")) {
@@ -578,13 +595,13 @@ static int login_chain(DewState *state, DewKeys *keys, ZxRuntime *r) {
   }
   ZxValue challenge = parsed_body(r, answer.body, answer.length);
   http_free(&answer);
-  char *nonce = text_arg(r, field(r, challenge, "nonce"), 2 * ID_HEX);
-  if (!nonce || strlen(nonce) != 2 * ID_HEX) {
+  char *nonce = text_arg(r, field(r, challenge, "nonce"), ID_HEX);
+  if (!nonce || strlen(nonce) != ID_HEX) {
     free(nonce);
     return 0;
   }
   int hex = 1;
-  for (size_t i = 0; i < 2 * ID_HEX; i++) {
+  for (size_t i = 0; i < ID_HEX; i++) {
     if (hex_byte((unsigned char)nonce[i]) < 0) {
       hex = 0;
     }
@@ -593,7 +610,7 @@ static int login_chain(DewState *state, DewKeys *keys, ZxRuntime *r) {
     free(nonce);
     return 0;
   }
-  char id_quoted[2 * ID_HEX + 4], client_quoted[2 * 2 * ID_HEX + 4];
+  char id_quoted[2 * ID_HEX + 4], client_quoted[2 * ID_HEX + 4];
   char *pub_quoted = malloc(2 * PUB_HEX + 16);
   char *body = malloc(3 * PUB_HEX + 256);
   if (!pub_quoted || !body) {
@@ -609,7 +626,7 @@ static int login_chain(DewState *state, DewKeys *keys, ZxRuntime *r) {
            "{\"user_id_hash\":%s,\"client_id\":%s,\"public_key\":%s}", id_quoted,
            client_quoted, pub_quoted);
   free(pub_quoted);
-  char digest[2 * ID_HEX + 1];
+  char digest[ID_HEX + 1];
   if (!sha256_hex((const unsigned char *)body, strlen(body), digest)) {
     free(body);
     free(nonce);
@@ -627,7 +644,7 @@ static int login_chain(DewState *state, DewKeys *keys, ZxRuntime *r) {
     free(signature);
     return 0;
   }
-  char user_header[2 * ID_HEX + 32], sig_header[SIG_HEX + 64];
+  char user_header[ID_HEX + 32], sig_header[SIG_HEX + 64];
   snprintf(user_header, sizeof user_header, "X-Mesh-User: %s", keys->account_id);
   snprintf(sig_header, sizeof sig_header, "X-Mesh-Signature: %s", signature);
   free(signature);
@@ -676,7 +693,7 @@ static int bearer_request(DewState *state, DewKeys *keys, ZxRuntime *r,
   }
   char *url = malloc(strlen(ORIGIN) + strlen(path) + 1);
   char *auth = malloc(TOKEN_MAX + 32);
-  char user_header[2 * ID_HEX + 32], client_header[2 * 2 * ID_HEX + 32];
+  char user_header[ID_HEX + 32], client_header[2 * ID_HEX + 32];
   if (!url || !auth) {
     free(url);
     free(auth);
@@ -770,7 +787,7 @@ static int plain_name(const char *text, size_t max) {
 }
 
 static int account_hex(const char *text) {
-  if (strlen(text) != 2 * ID_HEX) {
+  if (strlen(text) != ID_HEX) {
     return 0;
   }
   for (const char *p = text; *p; p++) {
@@ -814,7 +831,8 @@ static ZxValue op_profile(ZxRuntime *r) {
   ZxValue values[] = {zx_utf8(r, connected ? keys.account_id : ""),
                       connected ? profile_name(r) : zx_utf8(r, ""), language_env(r),
                       zx_utf8(r, "linux")};
-  ZiranJsonHostResult encoded = ziran_json_host_write(r, zx_object(r, keys_list, values, 4));
+  ZiranJsonHostResult encoded =
+      ziran_json_host_write(r, zx_object(r, keys_list, values, 4));
   if (encoded.error) {
     zx_error("cannot encode Dew profile: %s", encoded.error);
   }
@@ -838,7 +856,7 @@ static double balance_units(DewState *state, const char *owner) {
 }
 
 static ZxValue op_balance(ZxRuntime *r, DewState *state, ZxValue data) {
-  char *owner = text_arg(r, field(r, data, "owner"), 2 * ID_HEX);
+  char *owner = text_arg(r, field(r, data, "owner"), ID_HEX);
   DewKeys keys;
   int connected = owner && account_hex(owner) && keys_read(&keys) &&
                   !strcmp(owner, keys.account_id);
@@ -846,7 +864,8 @@ static ZxValue op_balance(ZxRuntime *r, DewState *state, ZxValue data) {
   free(owner);
   ZxValue keys_list[] = {zx_utf8(r, "connected"), zx_utf8(r, "units")};
   ZxValue values[] = {zx_boolean(connected), zx_number(units)};
-  ZiranJsonHostResult encoded = ziran_json_host_write(r, zx_object(r, keys_list, values, 2));
+  ZiranJsonHostResult encoded =
+      ziran_json_host_write(r, zx_object(r, keys_list, values, 2));
   if (encoded.error) {
     zx_error("cannot encode Dew balance: %s", encoded.error);
   }
@@ -868,7 +887,7 @@ static void balance_cache(DewState *state, const char *owner, ZxRuntime *r,
 /* The balance refresh re-reads the signed storage plan, whose balance the
    node keeps current for the active account. */
 static ZxValue op_refresh(ZxRuntime *r, DewState *state, ZxValue data) {
-  char *owner = text_arg(r, field(r, data, "owner"), 2 * ID_HEX);
+  char *owner = text_arg(r, field(r, data, "owner"), ID_HEX);
   DewKeys keys;
   if (!owner || !account_hex(owner) || !keys_read(&keys) ||
       strcmp(owner, keys.account_id)) {
@@ -893,7 +912,7 @@ static int signed_path(const char *path) {
 
 static ZxValue op_signed(ZxRuntime *r, DewState *state, ZxValue data) {
   ZxValue request = field(r, data, "request");
-  char *owner = text_arg(r, field(r, data, "owner"), 2 * ID_HEX);
+  char *owner = text_arg(r, field(r, data, "owner"), ID_HEX);
   char *method = text_arg(r, field(r, request, "method"), 8);
   char *path = text_arg(r, field(r, request, "path"), 128);
   char *body = text_arg(r, field(r, request, "body"), 16);
@@ -974,98 +993,104 @@ static ZxValue op_public(ZxRuntime *r, ZxValue data) {
   return result;
 }
 
-/* Referrals read the accepted-invitation page plus the app-scoped summary. */
+/* The account's own referral summary with one page of accepted invitations. */
 static ZxValue op_referrals(ZxRuntime *r, DewState *state, ZxValue data) {
-  char *owner = text_arg(r, field(r, data, "owner"), 2 * ID_HEX);
+  char *owner = text_arg(r, field(r, data, "owner"), ID_HEX);
   char *cursor = text_arg(r, field(r, data, "cursor"), 128);
   DewKeys keys;
   int allowed = owner && account_hex(owner) && cursor &&
                 (!cursor[0] || plain_name(cursor, 128)) && keys_read(&keys) &&
                 !strcmp(owner, keys.account_id);
-  if (!allowed) {
-    free(owner);
-    free(cursor);
-    return reply_unavailable(r);
-  }
-  char *page_path = malloc(strlen(FRIENDS_PATH) + strlen(cursor) + 16);
-  if (!page_path) {
-    free(owner);
-    free(cursor);
-    return reply_unavailable(r);
-  }
-  snprintf(page_path, strlen(FRIENDS_PATH) + strlen(cursor) + 16,
-           cursor[0] ? FRIENDS_PATH "?cursor=%s" : FRIENDS_PATH, cursor);
-  HttpResult page = {0}, summary = {0};
-  int ok = bearer_request(state, &keys, r, "GET", page_path, NULL, &page) &&
-           bearer_request(state, &keys, r, "GET",
-                          FRIENDS_PATH "/stats?app=dew&practice=referrals"
-                                       "&metric=referrals",
-                          NULL, &summary);
-  ZxValue result = reply_unavailable(r);
-  if (ok) {
-    ZxValue keys_list[] = {zx_utf8(r, "summary"), zx_utf8(r, "page")};
-    ZxValue values[] = {parsed_body(r, summary.body, summary.length),
-                        parsed_body(r, page.body, page.length)};
-    ZxValue body = zx_object(r, keys_list, values, 2);
-    result = reply_done(r, (double)page.status, body);
+  char path[sizeof REFERRALS_PATH + 160];
+  if (allowed) {
+    snprintf(path, sizeof path, REFERRALS_PATH "/accepted%s%s",
+             cursor[0] ? "?cursor=" : "", cursor);
   }
   free(owner);
   free(cursor);
-  free(page_path);
-  http_free(&page);
+  if (!allowed) {
+    return reply_unavailable(r);
+  }
+  HttpResult summary = {0}, page = {0};
+  ZxValue result;
+  if (!bearer_request(state, &keys, r, "GET", REFERRALS_PATH "/me", NULL, &summary)) {
+    result = reply_unavailable(r);
+  } else if (summary.status != 200) {
+    result = reply_done(r, (double)summary.status,
+                        parsed_body(r, summary.body, summary.length));
+  } else if (!bearer_request(state, &keys, r, "GET", path, NULL, &page)) {
+    result = reply_unavailable(r);
+  } else if (page.status != 200) {
+    result = reply_done(r, (double)page.status, parsed_body(r, page.body, page.length));
+  } else {
+    ZxValue names[] = {zx_utf8(r, "summary"), zx_utf8(r, "page")};
+    ZxValue values[] = {parsed_body(r, summary.body, summary.length),
+                        parsed_body(r, page.body, page.length)};
+    result = reply_done(r, 200, zx_object(r, names, values, 2));
+  }
   http_free(&summary);
+  http_free(&page);
   return result;
+}
+
+static int referral_code(const char *text) {
+  return plain_name(text, 128) && !strpbrk(text, ".:");
 }
 
 static ZxValue op_accept(ZxRuntime *r, DewState *state, ZxValue data) {
-  char *owner = text_arg(r, field(r, data, "owner"), 2 * ID_HEX);
+  char *owner = text_arg(r, field(r, data, "owner"), ID_HEX);
   char *code = text_arg(r, field(r, data, "code"), 128);
+  char *source = text_arg(r, field(r, data, "sourceApp"), 64);
   DewKeys keys;
-  int allowed = owner && account_hex(owner) && code && plain_name(code, 128) &&
+  int allowed = owner && account_hex(owner) && code && referral_code(code) &&
                 keys_read(&keys) && !strcmp(owner, keys.account_id);
-  if (!allowed) {
-    free(owner);
-    free(code);
-    return reply_unavailable(r);
-  }
-  char *body = malloc(strlen(code) + 16);
-  char target[2 * 128 + 4];
-  if (!body) {
-    free(owner);
-    free(code);
-    return reply_unavailable(r);
-  }
-  json_quote(code, target, sizeof target);
-  snprintf(body, strlen(code) + 16, "{\"target\":%s}", target);
-  free(code);
-  HttpResult answer = {0};
-  int ok = bearer_request(state, &keys, r, "POST", FRIENDS_PATH, body, &answer);
-  free(body);
-  ZxValue value = ok ? parsed_body(r, answer.body, answer.length) : zx_null();
-  ZxValue result =
-      ok ? reply_done(r, (double)answer.status, value) : reply_unavailable(r);
-  if (ok) {
-    /* The poll must finish the original operation or read its result. */
-    size_t length = answer.length;
-    char *copy = malloc(length + 1);
-    if (copy) {
-      memcpy(copy, answer.body ? answer.body : "", length);
-      copy[length] = 0;
-      free(state->receipt_body);
-      state->receipt_body = copy;
-      state->receipt_length = length;
-      state->receipt_code = answer.status;
-      snprintf(state->receipt_owner, sizeof state->receipt_owner, "%s", owner);
-      state->receipt_done = 1;
+  if (allowed) {
+    /* The same acceptance keeps its request ID, so the node counts a retry once. */
+    char seed[ID_HEX + 130], request_id[ID_HEX + 1];
+    int length = snprintf(seed, sizeof seed, "%s:%s", owner, code);
+    allowed = sha256_hex((const unsigned char *)seed, (size_t)length, request_id);
+    if (allowed) {
+      int named = source && plain_name(source, 64) && !strchr(source, ':') &&
+                  strcmp(source, ".") && strcmp(source, "..");
+      char body[512];
+      snprintf(body, sizeof body,
+               "{\"code\":\"%s\",\"request_id\":\"%s\",\"source_app_id\":\"%s\"}", code,
+               request_id, named ? source : "");
+      HttpResult answer = {0};
+      int ok = bearer_request(state, &keys, r, "POST", REFERRALS_PATH "/claim", body,
+                              &answer);
+      if (ok) {
+        /* The poll must finish the original operation or read its result. */
+        char *copy = malloc(answer.length + 1);
+        if (copy) {
+          memcpy(copy, answer.body ? answer.body : "", answer.length);
+          copy[answer.length] = 0;
+          free(state->receipt_body);
+          state->receipt_body = copy;
+          state->receipt_length = answer.length;
+          state->receipt_code = answer.status;
+          snprintf(state->receipt_owner, sizeof state->receipt_owner, "%s", owner);
+          state->receipt_done = 1;
+        }
+      }
+      ZxValue result = ok ? reply_done(r, (double)answer.status,
+                                       parsed_body(r, answer.body, answer.length))
+                          : reply_unavailable(r);
+      http_free(&answer);
+      free(owner);
+      free(code);
+      free(source);
+      return result;
     }
   }
   free(owner);
-  http_free(&answer);
-  return result;
+  free(code);
+  free(source);
+  return reply_unavailable(r);
 }
 
 static ZxValue op_referral_status(ZxRuntime *r, DewState *state, ZxValue data) {
-  char *owner = text_arg(r, field(r, data, "owner"), 2 * ID_HEX);
+  char *owner = text_arg(r, field(r, data, "owner"), ID_HEX);
   if (!owner || !account_hex(owner)) {
     free(owner);
     return reply_unavailable(r);
@@ -1081,7 +1106,7 @@ static ZxValue op_referral_status(ZxRuntime *r, DewState *state, ZxValue data) {
 }
 
 static ZxValue op_claim(ZxRuntime *r, DewState *state, ZxValue data) {
-  char *owner = text_arg(r, field(r, data, "owner"), 2 * ID_HEX);
+  char *owner = text_arg(r, field(r, data, "owner"), ID_HEX);
   char *reward = text_arg(r, field(r, data, "reward"), 64);
   DewKeys keys;
   int allowed = owner && account_hex(owner) && reward && plain_name(reward, 64) &&
@@ -1126,7 +1151,7 @@ static ZxValue op_claim(ZxRuntime *r, DewState *state, ZxValue data) {
 }
 
 static ZxValue op_claim_status(ZxRuntime *r, DewState *state, ZxValue data) {
-  char *owner = text_arg(r, field(r, data, "owner"), 2 * ID_HEX);
+  char *owner = text_arg(r, field(r, data, "owner"), ID_HEX);
   if (!owner || !account_hex(owner)) {
     free(owner);
     return reply_unavailable(r);
@@ -1170,13 +1195,13 @@ static ZxValue op_signin(ZxRuntime *r) {
 }
 
 static ZxValue op_profile_open(ZxRuntime *r, ZxValue data) {
-  char *owner = text_arg(r, field(r, data, "owner"), 2 * ID_HEX);
+  char *owner = text_arg(r, field(r, data, "owner"), ID_HEX);
   int allowed = owner && account_hex(owner);
   int opened = 0;
   if (allowed) {
-    char *url = malloc(strlen(ENTITY_URL) + 2 * ID_HEX + 1);
+    char *url = malloc(strlen(ENTITY_URL) + ID_HEX + 1);
     if (url) {
-      snprintf(url, strlen(ENTITY_URL) + 2 * ID_HEX + 1, "%s%s", ENTITY_URL, owner);
+      snprintf(url, strlen(ENTITY_URL) + ID_HEX + 1, "%s%s", ENTITY_URL, owner);
       opened = dew_open_url(url);
       free(url);
     }
@@ -1220,18 +1245,7 @@ static ZxValue op_stdin(ZxRuntime *r) {
 
 /* ---------- service entry ---------- */
 
-static ZxValue call(ZxRuntime *r, void *state_pointer, ZxValue input) {
-  DewState *state = state_pointer;
-  if (input.type != ZX_STRING) {
-    return reply_unavailable(r);
-  }
-  ZiranJsonHostResult parsed = ziran_json_host_read(r, input);
-  if (parsed.error) {
-    return reply_unavailable(r);
-  }
-  ZxValue request = parsed.value;
-  ZxValue operation = field(r, request, "operation");
-  ZxValue data = field(r, request, "data");
+static ZxValue perform(ZxRuntime *r, DewState *state, ZxValue operation, ZxValue data) {
   if (equal(operation, "launch")) {
     return op_launch(r);
   }
@@ -1283,8 +1297,275 @@ static ZxValue call(ZxRuntime *r, void *state_pointer, ZxValue input) {
   return reply_unavailable(r);
 }
 
+/* ---------- requests of a window ---------- */
+
+#ifndef __ANDROID__
+/* A window asks again on a later frame until its answer is there. The worker
+   runs the same operations with a runtime and a session of its own, so the
+   two threads share only the texts and the balance below, under the lock. */
+enum { FLIGHTS = 16, KEEP_SECONDS = 60 };
+
+typedef enum { FLIGHT_FREE, FLIGHT_WAITING, FLIGHT_RUNNING, FLIGHT_DONE } FlightStage;
+
+typedef enum { FLIGHT_READ, FLIGHT_REFRESH, FLIGHT_ACCEPT, FLIGHT_CLAIM } FlightKind;
+
+typedef struct {
+  FlightStage stage;
+  FlightKind kind;
+  unsigned long order;
+  time_t finished;
+  char owner[ID_HEX + 1]; /* of an acceptance or a claim */
+  char *request, *answer;
+} Flight;
+
+struct DewWorker {
+  pthread_t thread;
+  pthread_mutex_t lock;
+  pthread_cond_t wake;
+  int stop;
+  unsigned long order;
+  Flight flights[FLIGHTS];
+  char balance_owner[ID_HEX + 1];
+  double balance_units;
+  int balance_known;
+};
+
+static void flight_clear(Flight *flight) {
+  free(flight->request);
+  free(flight->answer);
+  memset(flight, 0, sizeof *flight);
+}
+
+static char *flight_answer(DewState *state, Flight *flight, const char *text) {
+  ZxRuntime r = {0};
+  ZiranJsonHostResult parsed = ziran_json_host_read(&r, zx_utf8(&r, text));
+  ZxValue result = reply_unavailable(&r);
+  if (!parsed.error) {
+    ZxValue data = field(&r, parsed.value, "data");
+    state->claim_done = 0;
+    result = perform(&r, state, field(&r, parsed.value, "operation"), data);
+    if (flight->kind == FLIGHT_CLAIM && state->claim_done) {
+      result = op_claim_status(&r, state, data);
+    }
+  }
+  char *answer = zx_to_utf8(&r, result);
+  zx_dispose(&r);
+  return answer;
+}
+
+static void *worker_run(void *context) {
+  DewWorker *worker = context;
+  DewState *state = calloc(1, sizeof *state);
+  pthread_mutex_lock(&worker->lock);
+  while (!worker->stop) {
+    Flight *next = NULL;
+    for (int i = 0; i < FLIGHTS; i++) {
+      Flight *flight = worker->flights + i;
+      if (flight->stage == FLIGHT_WAITING && (!next || flight->order < next->order)) {
+        next = flight;
+      }
+    }
+    if (!next) {
+      pthread_cond_wait(&worker->wake, &worker->lock);
+      continue;
+    }
+    next->stage = FLIGHT_RUNNING;
+    pthread_mutex_unlock(&worker->lock);
+    char *answer = state ? flight_answer(state, next, next->request) : NULL;
+    pthread_mutex_lock(&worker->lock);
+    if (state && state->balance_known) {
+      memcpy(worker->balance_owner, state->balance_owner, sizeof worker->balance_owner);
+      worker->balance_units = state->balance_units;
+      worker->balance_known = 1;
+    }
+    next->answer = answer;
+    next->finished = time(NULL);
+    next->stage = FLIGHT_DONE;
+    if (next->kind == FLIGHT_REFRESH) {
+      flight_clear(next);
+    }
+  }
+  pthread_mutex_unlock(&worker->lock);
+  if (state) {
+    free(state->receipt_body);
+    OPENSSL_cleanse(state->token, sizeof state->token);
+    free(state);
+  }
+  return NULL;
+}
+
+static int worker_start(DewState *state) {
+  if (state->worker) {
+    return 1;
+  }
+  DewWorker *worker = calloc(1, sizeof *worker);
+  if (!worker) {
+    return 0;
+  }
+  pthread_mutex_init(&worker->lock, NULL);
+  pthread_cond_init(&worker->wake, NULL);
+  atomic_store(&closing, 0);
+  if (pthread_create(&worker->thread, NULL, worker_run, worker)) {
+    pthread_cond_destroy(&worker->wake);
+    pthread_mutex_destroy(&worker->lock);
+    free(worker);
+    return 0;
+  }
+  state->worker = worker;
+  return 1;
+}
+
+static void worker_stop(DewWorker *worker) {
+  if (!worker) {
+    return;
+  }
+  pthread_mutex_lock(&worker->lock);
+  worker->stop = 1;
+  atomic_store(&closing, 1);
+  pthread_cond_signal(&worker->wake);
+  pthread_mutex_unlock(&worker->lock);
+  pthread_join(worker->thread, NULL);
+  for (int i = 0; i < FLIGHTS; i++) {
+    flight_clear(worker->flights + i);
+  }
+  pthread_cond_destroy(&worker->wake);
+  pthread_mutex_destroy(&worker->lock);
+  free(worker);
+}
+
+/* The rest runs in the window's thread with the lock held. */
+static ZxValue flight_reply(ZxRuntime *r, const Flight *flight) {
+  if (!flight || flight->stage != FLIGHT_DONE) {
+    return reply_pending(r);
+  }
+  return flight->answer ? zx_utf8(r, flight->answer) : reply_unavailable(r);
+}
+
+static Flight *flight_submitted(DewWorker *worker, FlightKind kind, const char *owner) {
+  for (int i = 0; i < FLIGHTS; i++) {
+    Flight *flight = worker->flights + i;
+    if (flight->stage != FLIGHT_FREE && flight->kind == kind &&
+        !strcmp(flight->owner, owner)) {
+      return flight;
+    }
+  }
+  return NULL;
+}
+
+static ZxValue flight_ask(ZxRuntime *r, DewWorker *worker, FlightKind kind,
+                          const char *owner, const char *request) {
+  int submission = kind == FLIGHT_ACCEPT || kind == FLIGHT_CLAIM;
+  Flight *open = NULL;
+  time_t now = time(NULL);
+  if (submission) {
+    /* Written once. A status poll reads the result, which stays until the next one. */
+    Flight *earlier = flight_submitted(worker, kind, owner);
+    if (earlier && earlier->stage != FLIGHT_DONE) {
+      ZxValue key = zx_utf8(r, "status"), value = zx_utf8(r, "busy");
+      return reply_done(r, 409, zx_object(r, &key, &value, 1));
+    }
+    if (earlier) {
+      flight_clear(earlier);
+    }
+  }
+  for (int i = 0; i < FLIGHTS; i++) {
+    Flight *flight = worker->flights + i;
+    if (!submission && flight->stage != FLIGHT_FREE &&
+        !strcmp(flight->request, request)) {
+      ZxValue result = flight_reply(r, flight);
+      if (flight->stage == FLIGHT_DONE) {
+        flight_clear(flight);
+      }
+      return result;
+    }
+    if (flight->stage == FLIGHT_DONE && flight->kind == FLIGHT_READ &&
+        now - flight->finished > KEEP_SECONDS) {
+      flight_clear(flight);
+    }
+    if (!open && flight->stage == FLIGHT_FREE) {
+      open = flight;
+    }
+  }
+  if (!open) {
+    return submission ? reply_unavailable(r) : reply_pending(r);
+  }
+  open->request = strdup(request);
+  if (!open->request) {
+    return reply_unavailable(r);
+  }
+  open->kind = kind;
+  open->order = ++worker->order;
+  snprintf(open->owner, sizeof open->owner, "%s", owner);
+  open->stage = FLIGHT_WAITING;
+  pthread_cond_signal(&worker->wake);
+  return reply_pending(r);
+}
+
+static ZxValue window_call(ZxRuntime *r, DewState *state, ZxValue input,
+                           ZxValue operation, ZxValue data) {
+  static const struct {
+    const char *name;
+    FlightKind kind;
+  } requests[] = {{"signed", FLIGHT_READ},    {"public", FLIGHT_READ},
+                  {"referrals", FLIGHT_READ}, {"refresh", FLIGHT_REFRESH},
+                  {"accept", FLIGHT_ACCEPT},  {"claim", FLIGHT_CLAIM}};
+
+  DewWorker *worker = state->worker;
+  char *owner = text_arg(r, field(r, data, "owner"), ID_HEX);
+  ZxValue result = zx_void();
+  pthread_mutex_lock(&worker->lock);
+  if (worker->balance_known) {
+    memcpy(state->balance_owner, worker->balance_owner, sizeof state->balance_owner);
+    state->balance_units = worker->balance_units;
+    state->balance_known = 1;
+  }
+  if (equal(operation, "referral-status")) {
+    result =
+        flight_reply(r, flight_submitted(worker, FLIGHT_ACCEPT, owner ? owner : ""));
+  } else if (equal(operation, "claim-status")) {
+    result =
+        flight_reply(r, flight_submitted(worker, FLIGHT_CLAIM, owner ? owner : ""));
+  }
+  for (size_t i = 0; i < sizeof requests / sizeof *requests; i++) {
+    if (equal(operation, requests[i].name)) {
+      char *request = zx_to_utf8(r, input);
+      result = flight_ask(r, worker, requests[i].kind, owner ? owner : "", request);
+      free(request);
+    }
+  }
+  pthread_mutex_unlock(&worker->lock);
+  free(owner);
+  return result.type == ZX_VOID ? perform(r, state, operation, data) : result;
+}
+#endif
+
+static ZxValue call(ZxRuntime *r, void *state_pointer, ZxValue input) {
+  DewState *state = state_pointer;
+  if (input.type != ZX_STRING) {
+    return reply_unavailable(r);
+  }
+  ZiranJsonHostResult parsed = ziran_json_host_read(r, input);
+  if (parsed.error) {
+    return reply_unavailable(r);
+  }
+  ZxValue operation = field(r, parsed.value, "operation");
+  ZxValue data = field(r, parsed.value, "data");
+#ifndef __ANDROID__
+  if (equal(operation, "background")) {
+    return worker_start(state) ? reply_done(r, 0, zx_null()) : reply_unavailable(r);
+  }
+  if (state->worker) {
+    return window_call(r, state, input, operation, data);
+  }
+#endif
+  return perform(r, state, operation, data);
+}
+
 static void dispose(void *state_pointer) {
   DewState *state = state_pointer;
+#ifndef __ANDROID__
+  worker_stop(state->worker);
+#endif
   free(state->receipt_body);
   free(state);
 }

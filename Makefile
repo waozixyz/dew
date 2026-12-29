@@ -16,7 +16,7 @@ ifneq ($(strip $(CURL_PKGCONFIG)),)
 export PKG_CONFIG_PATH := $(subst $(space),:,$(strip $(CURL_PKGCONFIG))):$(PKG_CONFIG_PATH)
 endif
 
-.PHONY: check build fixture native native-run app-native cli android-provider test
+.PHONY: check build fixture background native native-run app-native cli android-provider test
 
 check:
 	$(TSC) -p $(DEW)/tsconfig.json
@@ -33,6 +33,9 @@ fixture:
 	mkdir -p $(DEW)/build
 	node_modules/.bin/esbuild $(DEW)/tests/behavior.ts --bundle --platform=node --outfile=$(DEW)/build/behavior.cjs
 	node $(DEW)/build/behavior.cjs
+
+background:
+	python3 -B $(DEW)/tests/background.py
 
 native:
 	mkdir -p $(DEW)/build/native-fixture
@@ -62,6 +65,6 @@ android-provider:
 	ZIRAN_ANDROID_MANIFEST=$(DEW)/android/manifest.xml \
 	./android/build.sh $(DEW)/cli.tsx
 
-test: check build fixture native-run web-test
+test: check build fixture background native-run web-test
 
 include $(DEW)/Web.mk

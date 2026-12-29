@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Keep the Dew window responsive on Linux while it talks to the node, also when offline.
+
+- Read balances, deposits, invitations and rewards of a signed-in account on Linux.
+
 - Show invitation results and payment-data problems as dismissible toasts at the top right. Remove the loading text.
 
 - Encode native and Android provider messages with the shared JSON host codec.
@@ -35,22 +39,3 @@
 ## [0.2.3] - 2026-10-27
 
 - Payments now show under Activity at the bottom of the page, with the day each one arrived and what became of it. The section stays hidden until there is a payment.
-
-## [0.2.2] - 2026-10-27
-
-- Sign in once for every waozi.xyz site: a profile signed in on Arcade, Apfelwurm or here is used by the others in the same browser, and logging out on one logs it out of the shared sign-in.
-
-## [0.2.1] - 2026-10-27
-
-- The Profile opens even when a saved account key on this browser cannot be read; it says so, keeps the key aside and lets you sign in again.
-
-## [0.2.0] - 2026-10-27
-
-- See incoming Monero payments with their confirmations until the Dew is added.
-- Read what Dew is and how to pay right away, while the page loads.
-- Use the page in German or Spanish, chosen by your browser or ?lang=de / ?lang=es.
-- Open a link such as dew.waozi.xyz/?account=ID to top up that account without signing in; the Profile's Top up in the apps opens it for your own account.
-
-## [0.1.0] - 2026-10-27
-
-- Top up Dew at dew.waozi.xyz: sign in with your profile, see your balance, and pay with Monero in any amount or with almost any other coin through Trocador from 100 Dew.
