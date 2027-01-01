@@ -6,10 +6,10 @@ sequence = 10
 service = "build/dew-cli"
 
 [dependencies]
-"ziran/json" = "latest"
-"ziran/app" = "latest"
-"ziran/host" = "latest"
-"ziran/mui" = "latest"
+"ziran/json" = "35c64018132ec450a2301f9f6e45c5d8b4f98bc1"
+"ziran/app" = "3bdeacced203c5457c2e40cb97b7bf3c39714ae7"
+"ziran/host" = "b2a9015880bf8a8feb1171693602bf6eb90baaa5"
+"ziran/mui" = "57e542b5a168d8cd38da2e539cf1cb1ef690e75d"
 
 [services]
 dew-host = "host/dew-host"
